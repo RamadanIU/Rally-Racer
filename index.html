@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ралли «Тёмный бор»</title>
-<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: ночной гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Тёмный лес, свет фар, грязь на стекле, штурман со стенограммой. Гоночный симулятор, rally racing game.">
+<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: ночной гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Тёмный лес, свет фар, грязь на стекле, штурман со стенограммой. Кузов мнётся от ударов, детали отрываются, поломки меняют ход машины. Гоночный симулятор, rally racing game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0d12">
 <meta name="mobile-web-app-capable" content="yes">
@@ -992,6 +992,9 @@ input[type='range'] {
     line-height: 1.3;
     max-width: min(470px, 52vw);
   }
+  #dlog li:nth-last-child(n + 4) {
+    display: none;
+  }
 }
 @media (max-height: 330px) {
   .how {
@@ -1821,7 +1824,24 @@ input[type='range'] {
   const MAXAN = X.an ? gl.getParameter(X.an.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
 
   /* Постоянные номера текстурных блоков для всех программ */
-  const UNIT = { uSh: 0, uCk: 1, uNz: 2, uDt: 3, uGa: 4, uGn: 5, uVa: 6, uVn: 7, uT0: 8, uT1: 9, uT2: 10, uT3: 11, uT4: 12, uDp: 13, uMir: 14, uDf: 16 };
+  const UNIT = {
+    uSh: 0,
+    uCk: 1,
+    uNz: 2,
+    uDt: 3,
+    uGa: 4,
+    uGn: 5,
+    uVa: 6,
+    uVn: 7,
+    uT0: 8,
+    uT1: 9,
+    uT2: 10,
+    uT3: 11,
+    uT4: 12,
+    uDp: 13,
+    uMir: 14,
+    uDf: 16,
+  };
   const PROGS = {};
   const GLHEAD = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2DShadow;precision highp sampler2DArray;precision highp sampler3D;
@@ -6392,7 +6412,8 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;float xm=0.;
     const skin = [],
       n3 = 3 * max(1, floor(R.P.length / 11000));
     for (let k = 0; k < R.P.length; k += n3)
-      if (R.N[k + 1] > -0.6 && R.P[k] > -0.001) skin.push([R.P[k] < 0.05 ? 0 : R.P[k] - R.N[k] * 0.03, R.P[k + 1] - R.N[k + 1] * 0.03, R.P[k + 2] - R.N[k + 2] * 0.03]);
+      if (R.N[k + 1] > -0.6 && R.P[k] > -0.001)
+        skin.push([R.P[k] < 0.05 ? 0 : R.P[k] - R.N[k] * 0.03, R.P[k + 1] - R.N[k + 1] * 0.03, R.P[k + 2] - R.N[k + 2] * 0.03]);
     buildFrame(skin);
     buildField();
     CARG.tris = CARG.body.n / 3;
@@ -6718,8 +6739,13 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;float xm=0.;
     m.box(0, 0.27, -1.42, 0.94, 0.02, 1.0, 0.004);
     for (const s of [-1, 1]) {
       m.paint(B, MAT.painted).box(s * 0.46, 0.42, -1.42, 0.09, 0.12, 0.98, 0.012);
-      m.push(s * 0.57, 0.68, -1.27).cyl(0.105, 0.24, 18, 0.01).pop();
-      m.paint('#c2281d', MAT.gloss).push(s * 0.57, 0.81, -1.27).cyl(0.06, 0.03, 14, 0.004).pop();
+      m.push(s * 0.57, 0.68, -1.27)
+        .cyl(0.105, 0.24, 18, 0.01)
+        .pop();
+      m.paint('#c2281d', MAT.gloss)
+        .push(s * 0.57, 0.81, -1.27)
+        .cyl(0.06, 0.03, 14, 0.004)
+        .pop();
     }
     m.paint(A, MAT.alu).tube(
       [
@@ -6801,11 +6827,22 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;float xm=0.;
       m.paint('#1b3f86', MAT.cloth).push(x, 0.74, 0.4, -0.15, 0, 0).box(0, 0, 0, 0.36, 0.5, 0.22, 0.09).pop();
       m.box(x, 0.52, 0.14, 0.34, 0.14, 0.42, 0.06);
       m.paint('#c2281d', MAT.cloth);
-      for (const e of [-1, 1]) m.push(x + e * 0.09, 0.79, 0.283, -0.15, 0, 0).box(0, 0, 0, 0.05, 0.4, 0.012, 0.003).pop();
-      m.paint(s < 0 ? '#e9ecef' : '#ee6a17', MAT.gloss).push(x, 1.12, 0.36, 0, 0, 0, 1, 1.08, 1.12).sphere(0.128, 18, 12).pop();
+      for (const e of [-1, 1])
+        m.push(x + e * 0.09, 0.79, 0.283, -0.15, 0, 0)
+          .box(0, 0, 0, 0.05, 0.4, 0.012, 0.003)
+          .pop();
+      m.paint(s < 0 ? '#e9ecef' : '#ee6a17', MAT.gloss)
+        .push(x, 1.12, 0.36, 0, 0, 0, 1, 1.08, 1.12)
+        .sphere(0.128, 18, 12)
+        .pop();
       m.paint('#07080a', MAT.gloss).push(x, 1.125, 0.262, 0, 0, 0, 1, 0.5, 0.45).sphere(0.108, 14, 8).pop();
       m.paint('#d8dadd', MAT.painted);
-      const T = (...p) => m.tube(p.map(([a, b, c]) => [a * s, b, c]), 0.02, 7);
+      const T = (...p) =>
+        m.tube(
+          p.map(([a, b, c]) => [a * s, b, c]),
+          0.02,
+          7,
+        );
       T([0.7, 0.32, 0.62], [0.68, 0.95, 0.62], [0.52, 1.3, 0.58]);
       T([0.7, 0.32, -0.72], [0.69, 0.92, -0.78], [0.55, 1.25, -0.4], [0.52, 1.3, -0.1], [0.52, 1.3, 0.58]);
       T([0.52, 1.28, 0.58], [0.5, 0.72, 1.4]);
@@ -6906,8 +6943,9 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;float xm=0.;
       for (const [k, r] of CARG.rng) {
         const t = PART[k];
         if (t && t.st > 1) continue;
-        /* антикрыло стоит на крышке багажника и ходит вместе с ней */
-        um(p, 'uM', k === 'wing' && PART.tg.st === 1 ? M4.mul(PM, RD.carM, hingeM(QM, PART.tg)) : RD.carM);
+        /* антикрыло стоит на крышке багажника, зеркала — на дверях */
+        const on = PART[RIDE[k]];
+        um(p, 'uM', on?.st === 1 ? M4.mul(PM, RD.carM, hingeM(QM, on)) : RD.carM);
         drawR(CARG.ext, r);
       }
       wheelMats();
@@ -8840,7 +8878,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         y0 += sin(b) * s;
         l += s;
         P.push([x0, y0]);
-        if (w > 0.95 && l > 0.05 * k && rnd0() < 0.035) ray(x0, y0, b + (rnd0() < 0.5 ? -1 : 1) * (0.25 + rnd0() * 0.4), (L - l) * (0.3 + rnd0() * 0.5), w * 0.65);
+        if (w > 0.95 && l > 0.05 * k && rnd0() < 0.035)
+          ray(x0, y0, b + (rnd0() < 0.5 ? -1 : 1) * (0.25 + rnd0() * 0.4), (L - l) * (0.3 + rnd0() * 0.5), w * 0.65);
       }
       line(P, w, 0.5 + rnd0() * 0.45);
       return P;
@@ -8852,7 +8891,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       for (let i = 0; i < n; i++) {
         const a = R[i][c],
           b = R[(i + 1) % n][c + (rnd0() < 0.3 ? 1 : 0)];
-        if (a && b && rnd0() < 0.85 - c * 0.035) line([a, [(a[0] + b[0]) / 2 + rs3(2) * px, (a[1] + b[1]) / 2 + rs3(2) * px], b], 0.8, 0.75 - c * 0.02);
+        if (a && b && rnd0() < 0.85 - c * 0.035)
+          line([a, [(a[0] + b[0]) / 2 + rs3(2) * px, (a[1] + b[1]) / 2 + rs3(2) * px], b], 0.8, 0.75 - c * 0.02);
       }
     /* у самого удара стекло белеет в крошку */
     const f = g.createRadialGradient(X, Y, 0, X, Y, (0.03 + d * 0.16) * k);
@@ -9919,9 +9959,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         for (let a = 0; a < 3; a++) f.w[a] *= 0.74;
         if (hypot(...f.v) < 0.5 && f.t > 1.2 && abs(u[1]) < 0.25) FLY.splice(i, 1);
         else if (abs(u[1]) >= 0.25) {
-          const ax = vcross(u, [0, 1, 0]);
-          f.w[0] -= ax[0] * 3;
-          f.w[2] -= ax[2] * 3;
+          const ax = vcross(u, [0, 1, 0]),
+            k = u[1] > 0 ? 3 : -3;
+          f.w[0] -= ax[0] * k;
+          f.w[2] -= ax[2] * k;
         }
       }
       if (f.t > 7) FLY.splice(i, 1);
@@ -10117,7 +10158,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
 
   /* ── Каркас ── */
   const NB = { n: 0, m: 0, on: 0, W: 0, J: 0, t: 9, G: 0, c0: 0, gnd: false, Jw: [0, 0, 0, 0] },
-    SK = { n: 0 }, /* точки касания: обшивка, колёса, навесное и сами узлы */
+    SK = { n: 0 } /* точки касания: обшивка, колёса, навесное и сами узлы */,
     NBS = 8; /* подшагов на шаг физики: 1920 Гц */
   const F64 = n => new Float64Array(n);
   /* Разреженный набор: каждый раз берётся точка, самая далёкая от уже взятых, — ложится ровно, как плитка.
@@ -10173,7 +10214,20 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     const nw = Q.length;
     for (const p of PARTN) Q.push(p.p);
     const n = Q.length;
-    Object.assign(NB, { n, ns, nw, X: F64(n * 3), x: F64(n * 3), u: F64(n * 3), A: F64(n * 3), ms: F64(n), Fa: F64(n), Ka: F64(n), st: F64(n), off: new Uint8Array(n) });
+    Object.assign(NB, {
+      n,
+      ns,
+      nw,
+      X: F64(n * 3),
+      x: F64(n * 3),
+      u: F64(n * 3),
+      A: F64(n * 3),
+      ms: F64(n),
+      Fa: F64(n),
+      Ka: F64(n),
+      st: F64(n),
+      off: new Uint8Array(n),
+    });
     /* прочность по длине: мягкие концы, жёсткая клетка посередине, мотор — почти монолит */
     const cage = z => smooth(-1.05, -0.7, z) * smooth(1.35, 0.95, z),
       deep = z => (z < 0 ? 0.6 * smooth(-1.95, -1.1, z) : 0.5 * smooth(1.95, 1.2, z));
@@ -10240,7 +10294,18 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     /* узлы под обшивкой: тонкий ствол, проткнувший борт, не проскочит насквозь */
     for (let i = 0; i < ns; i++) T.push([...Q[i], 0.07, 0, [i, i, i, i], [1, 0, 0, 0]]);
     const q = T.length;
-    Object.assign(SK, { n: q, X: F64(q * 3), x: F64(q * 3), r: F64(q), tag: new Uint8Array(q), k: new Uint16Array(q * 4), w: F64(q * 4), im: F64(q), sc: F64(q), dt: F64(q) });
+    Object.assign(SK, {
+      n: q,
+      X: F64(q * 3),
+      x: F64(q * 3),
+      r: F64(q),
+      tag: new Uint8Array(q),
+      k: new Uint16Array(q * 4),
+      w: F64(q * 4),
+      im: F64(q),
+      sc: F64(q),
+      dt: F64(q),
+    });
     T.forEach(([x, y, z, r, t, k, w], i) => {
       SK.X.set([x, y, z], i * 3);
       SK.r[i] = r;
@@ -10496,8 +10561,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
           e2 = SKw[k0 + 2],
           e3 = SKw[k0 + 3],
           sX = SK.X[q] + e0 * (x[a0] - X[a0]) + e1 * (x[a1] - X[a1]) + e2 * (x[a2] - X[a2]) + e3 * (x[a3] - X[a3]),
-          sY = SK.X[q + 1] + e0 * (x[a0 + 1] - X[a0 + 1]) + e1 * (x[a1 + 1] - X[a1 + 1]) + e2 * (x[a2 + 1] - X[a2 + 1]) + e3 * (x[a3 + 1] - X[a3 + 1]),
-          sZ = SK.X[q + 2] + e0 * (x[a0 + 2] - X[a0 + 2]) + e1 * (x[a1 + 2] - X[a1 + 2]) + e2 * (x[a2 + 2] - X[a2 + 2]) + e3 * (x[a3 + 2] - X[a3 + 2]),
+          sY =
+            SK.X[q + 1] + e0 * (x[a0 + 1] - X[a0 + 1]) + e1 * (x[a1 + 1] - X[a1 + 1]) + e2 * (x[a2 + 1] - X[a2 + 1]) + e3 * (x[a3 + 1] - X[a3 + 1]),
+          sZ =
+            SK.X[q + 2] + e0 * (x[a0 + 2] - X[a0 + 2]) + e1 * (x[a1 + 2] - X[a1 + 2]) + e2 * (x[a2 + 2] - X[a2 + 2]) + e3 * (x[a3 + 2] - X[a3 + 2]),
           ry = sY - cy,
           rz = sZ - cz,
           Vx = vx + wy * rz - wz * ry + e0 * u[a0] + e1 * u[a1] + e2 * u[a2] + e3 * u[a3],
@@ -10576,7 +10643,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         if (o >= 0) {
           const g = SK.tag[i];
           Jo += j;
-          if (g && g < 5) NB.Jw[g - 1] += j;
+          /* колесо: энергия удара, а не импульс, — если просто упереться в дерево и газовать, шина цела */
+          if (g && g < 5) NB.Jw[g - 1] -= j * min(0, nx * (vx + wy * rz - wz * ry) + ny * (vy + wz * sX - wx * rz) + nz * (vz + wx * ry - wy * sX));
         }
       }
       vx += ax;
@@ -10782,7 +10850,31 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     DM.tail.fill(1);
     DM.win.fill(0);
     DM.weak = DM.lamp.map((_, i) => (i % 5 ? 0.05 : 0.11) + rnd0() * 0.07); /* у каждой фары свой запас, крайние глубже в крыле */
-    Object.assign(DM, { on: 0, mech: 0, dirty: 0, light: 1, aim: 0, nose: 0, df: 1, pull: 0, hull: null, cool: 1, leak: 0, temp: 88, eng: 1, tur: 1, pow: 1, dead: 0, warm: 0, mis: 0, stale: 1, zone: [0, 0, 0, 0, 0], pct: 0, cost: 0, G: [0, -9.8, 0] });
+    Object.assign(DM, {
+      on: 0,
+      mech: 0,
+      dirty: 0,
+      light: 1,
+      aim: 0,
+      nose: 0,
+      df: 1,
+      pull: 0,
+      hull: null,
+      cool: 1,
+      leak: 0,
+      temp: 88,
+      eng: 1,
+      tur: 1,
+      pow: 1,
+      dead: 0,
+      warm: 0,
+      mis: 0,
+      stale: 1,
+      zone: [0, 0, 0, 0, 0],
+      pct: 0,
+      cost: 0,
+      G: [0, -9.8, 0],
+    });
     DM.say.length = 0;
     if (!junk) JUNK.length = 0;
     clearCracks();
@@ -10842,8 +10934,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         if (off > 0.004 || abs(w.toe) > 0.004) DM.mech = 1;
         C.W[i].x = (i & 1 ? 1 : -1) * TRX + w.dx;
         C.W[i].z = (i < 2 ? -AXZ : AXZ) + w.dz;
-        if (w.hit > 1500 && !w.leak) puncture(i, 0.5 + rnd0() * 2);
-        if (hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) > 0.27 || w.hit > 9000) loseWheel(i);
+        if (w.hit > 11e3 && !w.leak) puncture(i, 0.5 + rnd0() * 2);
+        if (hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) > 0.27 || w.hit > 75e3) loseWheel(i);
       }
     NB.Jw.fill(0);
     /* фары и фонари. Без механических поломок фары не гаснут: ночью это тоже поломка */
@@ -10954,7 +11046,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       G = DM.win.reduce((a, v) => a + v, 0) + 6 - DM.lamp.reduce((a, v) => a + v, 0),
       M = (1 - DM.eng) * 2 + (DM.leak ? 1 : 0) + (1 - DM.tur),
       z = DM.zone;
-    DM.pct = max(DM.pct, Math.round(100 * sat(0.26 * z[0] + 0.16 * z[1] + 0.12 * (z[2] + z[3]) + 0.12 * z[4] + 0.018 * P + 0.05 * L + 0.012 * G + 0.11 * M)));
+    DM.pct = max(
+      DM.pct,
+      Math.round(100 * sat(0.26 * z[0] + 0.16 * z[1] + 0.12 * (z[2] + z[3]) + 0.12 * z[4] + 0.018 * P + 0.05 * L + 0.012 * G + 0.11 * M)),
+    );
     if (DM.on) DM.pct = max(1, DM.pct);
     DM.cost = !DM.on ? 0 : Math.round(clamp(4 + DM.pct * 0.22 + 0.7 * P + 4.5 * L + 0.6 * G + (DM.lv > 1 ? 8 * M : 0), 5, 60));
   }
@@ -10962,16 +11057,19 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
   /* ── Обломки ── */
   const JUNK = [];
   const JR = new Float64Array(9);
+  /* что держится на открывающихся панелях и ходит вместе с ними */
+  const RIDE = { wing: 'tg', mirL: 'dl', mirR: 'dr' };
   /* часть отрывается: дальше летит сама со скоростью того места, где была */
-  function drop(k, kick = 1) {
+  function drop(k, kick = 1, mute = 0) {
     const C = CAR,
       wheel = typeof k === 'number',
       p = wheel ? { c: [0, 0, 0], h: [0.1, 0.31, 0.31], m: 22, q: [0, 0, 0, 1] } : PART[k];
     if (!wheel) {
       if (p.st > 1) return;
       p.st = 2;
-      if (p.n[1]) DM.say.push(p.n[1]);
+      if (p.n[1] && !mute) DM.say.push(p.n[1]);
       if (p.nod) for (const i of p.nod) NB.off[NB.nw + i] = 1;
+      for (const r in RIDE) if (RIDE[r] === k) drop(r, kick, 1);
       if (k === 'wing' && DM.lv > 1) DM.df = 0.55;
       EV.push(['clank', 1.4, p.c[0], p.c[2]]);
     }
@@ -10997,7 +11095,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       q: [...q],
       v: vadd(vmul(v, wheel ? 0.92 : 0.86), vmul(e, a)),
       w: wheel ? vadd(vmul(C.w, 0.5), vmul(qrot(C.q, [1, 0, 0]), clamp(-W.om, -90, 90) * 0.6)) : vadd(vmul(C.w, 0.7), [rs3(2), rs3(2), rs3(2)]),
-      c: at,
+      c: wheel ? s : at,
       m: p.m,
       I: (p.m * (hx * hx + hy * hy + hz * hz)) / 2.4,
       cd: wheel ? 0.004 : 0.02 + 0.25 / p.m,
@@ -11214,7 +11312,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       s = i & 1 ? 1 : -1,
       d = v * 0.0042;
     if (DM.w[i].lost) return;
-    DM.w[i].hit += v * 70;
+    DM.w[i].hit += v * 500;
     for (const [k, v] of [
       [0, rs3(d * 0.5)],
       [6, -s * d],
@@ -11558,7 +11656,20 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   /* россыпь из точки p: v — общий снос, s — разлёт, м/с */
   function burst(ty, n, p, v, s, size, life, o) {
     for (let i = 0; i < n; i++)
-      emit(ty, p[0] + rs(0.12), p[1] + rs(0.08), p[2] + rs(0.12), v[0] + rs(s), v[1] + rnd0() * s * 0.6, v[2] + rs(s), size * (0.5 + rnd0()), 0, life * (0.6 + 0.7 * rnd0()), 1, o);
+      emit(
+        ty,
+        p[0] + rs(0.12),
+        p[1] + rs(0.08),
+        p[2] + rs(0.12),
+        v[0] + rs(s),
+        v[1] + rnd0() * s * 0.6,
+        v[2] + rs(s),
+        size * (0.5 + rnd0()),
+        0,
+        life * (0.6 + 0.7 * rnd0()),
+        1,
+        o,
+      );
   }
   function fxWreck(dt) {
     const C = CAR,
@@ -11621,7 +11732,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (k === 'crash' && a > 2.5) {
       const p = M4.pt(RD.carM, x, 0.55, z);
       burst(FXT.CHIP, min(16, a * 1.1), p, v, 5, 0.012, 1.1, { st: 0.004, g: 1, dr: 0.5 });
-      for (let i = 0; i < min(5, a * 0.35); i++) emit(FXT.DUST, p[0] + rs(0.5), p[1] - 0.3, p[2] + rs(0.5), rs(2), 0.6 + rnd0(), rs(2), 0.3, 1.5, 1 + rnd0(), 0.2, { g: -0.1, dr: 1.6 });
+      for (let i = 0; i < min(5, a * 0.35); i++)
+        emit(FXT.DUST, p[0] + rs(0.5), p[1] - 0.3, p[2] + rs(0.5), rs(2), 0.6 + rnd0(), rs(2), 0.3, 1.5, 1 + rnd0(), 0.2, { g: -0.1, dr: 1.6 });
     } else if (k === 'glass')
       for (let i = 0; i < (e ? 9 : 3); i++) {
         /* боковое стекло сыплется по длине двери, заднее — по ширине кузова */
@@ -11631,7 +11743,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     else if (k === 'tyre') {
       const p = M4.pt(RD.carM, x, 0.15, z);
       if (e) burst(FXT.CLOD, 16, p, v, 5, 0.035, 1.2, { st: 0.01, g: 1, dr: 0.3 });
-      for (let i = 0; i < 5; i++) emit(FXT.DUST, p[0], p[1], p[2], v[0] + rs(3), 0.8 + rnd0(), v[2] + rs(3), 0.2, 1.6, 0.9 + rnd0(), 0.24, { g: -0.1, dr: 1.6 });
+      for (let i = 0; i < 5; i++)
+        emit(FXT.DUST, p[0], p[1], p[2], v[0] + rs(3), 0.8 + rnd0(), v[2] + rs(3), 0.2, 1.6, 0.9 + rnd0(), 0.24, { g: -0.1, dr: 1.6 });
     }
   }
   function fxStep(dt) {
@@ -11765,7 +11878,43 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     shake: 1,
     roll: 0,
     tilt: 0,
+    tour: 0,
+    side: null,
   };
+  /* ── Осмотр: разбитая машина стоит — камера обходит её и показывает, куда пришёлся удар ── */
+  const CROWN = [2.4, 2.4, 0, 1.2, 0, 0, 0, 0, 1.3, 0.8, 0.9, 0.7]; /* радиус веток на высоте камеры, по породам */
+  /* поворот от места сзади: где удар виден лучше всего и не мешают ёлки. hy — курс машины, D — до камеры */
+  function bestSide(hy, D) {
+    const o = RD.carP,
+      [f, b, l, r] = DM.zone,
+      T = [];
+    for (const c of new Set([-8, 8].flatMap(x => [-8, 8].map(z => cellAt(o[0] + x, o[2] + z)))))
+      for (let k = 0; k < c.tr.length; k += 8) {
+        const t = c.tr[k + 6],
+          x = c.tr[k] - o[0],
+          z = c.tr[k + 2] - o[2],
+          R = max((CROWN[t] || 0) * c.tr[k + 3], TYPES[t].col ? 0.45 : 0);
+        if (R && hypot(x, z) < D + 4) T.push([x, z, R]);
+      }
+    let A = 0,
+      S = -1e9;
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * TAU - PI,
+        x = -sin(hy + a),
+        z = cos(hy + a);
+      let s = f * max(0, -cos(a)) + b * max(0, cos(a)) + l * max(0, sin(a)) + r * max(0, -sin(a)) + 0.3 * abs(sin(2 * a)) - 0.04 * abs(a);
+      for (const t of T) {
+        const k = clamp(t[0] * x + t[1] * z, 1.6, D + 0.4);
+        s -= 1.3 * sat(1.15 - hypot(t[0] - x * k, t[1] - z * k) / t[2]);
+      }
+      if (s > S) {
+        S = s;
+        A = a;
+      }
+    }
+    return A;
+  }
+
   function camSnap() {
     VIEW.init = true;
     RD.first = true;
@@ -11828,27 +11977,34 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         V.y = o[1];
         V.dist = 5.6;
         V.fov = 56;
+        V.tour = 0;
       }
+      const far = asp < 1 ? 8.2 : 5.9;
+      if (HURT.look > 1.2 && V.shake === 1) V.side ??= bestSide(hy, far);
+      else V.side = null;
+      const go = V.side === null ? 0 : V.side + 0.28 * sin(V.t * 0.4);
+      V.tour = wrapPi(V.tour + clamp(wrapPi(go - V.tour) * (V.side === null ? 5 : 1.6), -4, V.side === null ? 4 : 1.1) * dt);
+      const w = sat(abs(V.tour) / 0.6);
       V.yaw += wrapPi(ty - V.yaw) * (1 - exp(-lerp(2.6, 6.2, sat(sp / 14)) * dt));
       V.y = damp(V.y, o[1], 9, dt);
       if (abs(V.y - o[1]) > 0.8) V.y = o[1] + sign(V.y - o[1]) * 0.8;
       const az = C.acc[0] * R[6] + C.acc[2] * R[8];
       V.dist = damp(V.dist, 5.35 + sp * 0.02 - clamp(az, -9, 9) * 0.045, 4, dt);
       V.fov = damp(V.fov, 54 + 13 * smooth(8, 42, sp), 3, dt);
-      const fx = sin(V.yaw),
-        fz = -cos(V.yaw),
+      const fx = sin(V.yaw + V.tour),
+        fz = -cos(V.yaw + V.tour),
         k = V.shake,
-        x = o[0] - fx * V.dist,
-        z = o[2] - fz * V.dist,
-        y = max(V.y + 1.92, groundH(x, z, GN) + 0.75);
+        x = o[0] - fx * lerp(V.dist, far, w),
+        z = o[2] - fz * lerp(V.dist, far, w),
+        y = max(V.y + lerp(1.92, 1.3, w), groundH(x, z, GN) + 0.75);
       CAM.p = [
         x + n(19, 1) * 0.01 * rough * k + n(33, 6) * 0.09 * V.sh,
         y + n(21, 2) * 0.012 * rough * k + n(35, 5) * 0.09 * V.sh,
         z + n(17, 3) * 0.01 * rough * k,
       ];
-      const tx = o[0] + fx * 7.5,
-        tz = o[2] + fz * 7.5;
-      CAM.f = vnorm([tx - CAM.p[0], V.y + 0.78 - CAM.p[1], tz - CAM.p[2]]);
+      const tx = o[0] + fx * lerp(7.5, 0.1, w),
+        tz = o[2] + fz * lerp(7.5, 0.1, w);
+      CAM.f = vnorm([tx - CAM.p[0], V.y + lerp(0.78, 1.65, w) - CAM.p[1], tz - CAM.p[2]]);
       V.roll = damp(V.roll, clamp(-C.yaw * sp * 0.0011, -0.03, 0.03), 4, dt);
       const r = vnorm(vcross(CAM.f, [0, 1, 0]));
       CAM.u = vnorm([r[0] * V.roll, 1, r[2] * V.roll]);
@@ -11877,6 +12033,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       CAM.near = 0.12;
     }
     RD.exp = damp(RD.exp, V.mode === 0 ? 1.85 : 1.25, V.init ? 99 : 6, max(dt, 0.016));
+    /* разбитую машину с погасшими фарами видно и в темноте */
+    CARS.fill = damp(CARS.fill, V.mode === 2 ? (DM.on ? 0.35 : 0.1) : V.mode || !V.tour ? 0.1 : lerp(0.1, 0.5, sat(abs(V.tour))), 3, dt);
     /* скорость камеры нужна частицам для смаза */
     if (!V.init && dt > 0) FX.vel = vmul(vsub(CAM.p, pp), 1 / max(dt, 0.004));
     else FX.vel = [0, 0, 0];
@@ -12235,10 +12393,11 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       g = max(g, c.buttons[7]?.value || 0);
       b = max(b, c.buttons[6]?.value || 0);
       h = max(h, c.buttons[0]?.pressed || c.buttons[5]?.pressed ? 1 : 0);
-      const now = [c.buttons[3]?.pressed, c.buttons[9]?.pressed, c.buttons[1]?.pressed];
+      const now = [c.buttons[3]?.pressed, c.buttons[9]?.pressed, c.buttons[1]?.pressed, c.buttons[2]?.pressed];
       if (now[0] && !GP.b[0]) toggleView();
       if (now[1] && !GP.b[1]) onKey('Escape');
       if (now[2] && !GP.b[2]) onKey('KeyR');
+      if (now[3] && !GP.b[3]) onKey('KeyF');
       GP.b = now;
       break;
     }
@@ -13157,13 +13316,23 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     beginRace(demo);
   }
   /* ── Повреждения на экране: схема машины, журнал поломок, ремонт ── */
-  const HURT = { t: 0, key: '', fix: 0 };
+  const HURT = { t: 0, key: '', fix: 0, look: 0 };
   /* дальше не уехать: мотор встал или не хватает двух колёс */
   const wrecked = () => DM.dead > 0 || DM.w.reduce((a, w) => a + w.lost, 0) > 1;
   const heat = v => `hsl(${lerp(48, 3, sat(v)).toFixed(0)} 90% ${lerp(58, 50, sat(v)).toFixed(0)}%)`;
   /* самое важное — на приборку; «!» — красным */
   const alarm = () =>
-    !DM.mech ? '' : DM.dead ? '!МОТОР' : DM.temp > 108 ? '!ПЕРЕГРЕВ' : DM.w.some(w => w.lost) ? '!КОЛЕСО' : DM.w.some(w => w.air < 0.6) ? '!ШИНА' : '';
+    !DM.mech
+      ? ''
+      : DM.dead
+        ? '!МОТОР'
+        : DM.temp > 108
+          ? '!ПЕРЕГРЕВ'
+          : DM.w.some(w => w.lost)
+            ? '!КОЛЕСО'
+            : DM.w.some(w => w.air < 0.6)
+              ? '!ШИНА'
+              : '';
   function damageHud(dt) {
     while (DM.say.length) {
       const e = document.createElement('li');
@@ -13179,7 +13348,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       hot = DM.mech && (DM.leak || DM.temp > 104) && !DM.dead,
       Z = [
         ...DM.zone.map(c),
-        ...DM.w.map(w => (w.lost ? 'none' : c(max(w.air < 1 ? 0.35 + 0.65 * (1 - w.air) : 0, abs(w.toe) * 5, abs(w.cam) * 3, hypot(w.dx, w.dz) * 5)))),
+        ...DM.w.map(w =>
+          w.lost ? 'none' : c(max(w.air < 1 ? 0.35 + 0.65 * (1 - w.air) : 0, abs(w.toe) * 5, abs(w.cam) * 3, hypot(w.dx, w.dz) * 5)),
+        ),
         c(max(1 - DM.eng, 1 - DM.tur, DM.leak ? 0.5 : 0, smooth(100, 125, DM.temp))),
       ],
       key = [DM.on, DM.pct, hot ? Math.round(DM.temp) : '', ...Z].join();
@@ -13236,7 +13407,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('breset').classList.remove('on');
     $('bfix').classList.remove('on');
     $('dlog').textContent = '';
-    HURT.t = HURT.fix = 0;
+    HURT.t = HURT.fix = HURT.look = 0;
     $('count').textContent = '';
     TILT.cal.length = 0;
     setState('count');
@@ -13294,7 +13465,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     RD.fade = 0;
     G.i = NOTES.findIndex(n => n.e > s);
     flash(t);
-    HURT.fix = 0;
+    HURT.fix = HURT.look = 0;
     $('breset').classList.remove('on');
     $('bfix').classList.remove('on');
   }
@@ -13475,6 +13646,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     /* битую машину чинят, когда она стоит. Сколько это займёт, зависит от поломок */
     HURT.fix = !G.demo && (dead || (DM.pct > 3 && (need || C.kmh < 3))) ? HURT.fix + dt : 0;
     $('bfix').classList.toggle('on', HURT.fix > 0.5);
+    HURT.look = HURT.fix > 0.5 && I.gas + I.brake < 0.1 ? HURT.look + dt : 0;
     if (HURT.fix && HURT.cost !== DM.cost) $('bfix').lastElementChild.textContent = `Ремонт, +${(HURT.cost = DM.cost)} с`;
     if (C.flip > 2.6 || G.off > 9 || C.near.ad > 48 || (G.demo && need)) rescue();
     const p = C.R,
@@ -13522,7 +13694,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         ? old
           ? 'Новый рекорд, быстрее на ' + (old.t - t).toFixed(2) + ' с.'
           : 'Первый результат записан.'
-        : 'Отставание от рекорда ' + (t - BEST.t).toFixed(2) + ' с.') + (G.pen ? ' Штраф ' + G.pen + ' с.' : '') + (!DM.lv ? '' : DM.on ? ` Повреждения: ${DM.pct} %.` : ' Машина без царапин.');
+        : 'Отставание от рекорда ' + (t - BEST.t).toFixed(2) + ' с.') +
+      (G.pen ? ' Штраф ' + G.pen + ' с.' : '') +
+      (!DM.lv ? '' : DM.on ? ` Повреждения: ${DM.pct} %.` : ' Машина без царапин.');
     $('ftable').innerHTML = L.map(
       (x, i) => `<li${x.me ? ' class="me"' : ''}><span>${i + 1}</span><span>${x.n}</span><span>${fmt(x.t, 1)}</span></li>`,
     ).join('');
@@ -13919,7 +14093,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) VIEW.shake = 0.3;
     resize(true);
     bindUi();
-    /* пробные кадры из кабины и сзади: драйвер дособирает программы до старта, а не в первом повороте */
+    /* пробные кадры из кабины и сзади, на целой машине и на битой: драйвер дособирает программы до старта, а не в первом повороте */
     carReset(TR.start);
     healCar();
     carToRender(0.016);
@@ -13930,7 +14104,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       lightsUpdate(0.016, 0);
       dash();
       renderFrame(0.016);
+      DM.on = DM.stale = 1;
       renderFrame(0.016);
+      DM.on = 0;
       await rest();
     }
     toMenu();
