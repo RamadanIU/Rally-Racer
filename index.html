@@ -90,6 +90,16 @@ ol {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  align-items: center;
+}
+/* кнопка «Поделиться» от claude.ai: на других сайтах её просто нет */
+claude-share {
+  pointer-events: auto;
+  --claude-color: var(--paper);
+  --claude-background: #0a0d12a6;
+  --claude-radius: 5px;
+  --claude-height: 46px;
+  --claude-font-family: var(--f);
 }
 
 /* кнопка — белый дорожный щит с красными шевронами */
@@ -378,11 +388,14 @@ ol {
   display: none;
 }
 #ui[data-touch] #gauge {
+  right: calc(19% + var(--sr));
+  bottom: calc(var(--sb) + 14px);
+  width: clamp(118px, 16.5vw, 190px);
+}
+#ui[data-touch][data-steer='touch'] #gauge {
   right: auto;
-  left: 50%;
-  bottom: calc(var(--sb) + 13px);
-  width: clamp(120px, 17vw, 190px);
-  transform: translateX(-50%);
+  left: calc(22% + var(--sl) - clamp(59px, 8.25vw, 95px));
+  bottom: calc(var(--sb) + 122px);
 }
 #ui[data-view='0'] #gauge {
   display: block;
@@ -512,7 +525,7 @@ ol {
 .holes {
   position: absolute;
   inset: 38px 8px 6px;
-  background: radial-gradient(circle, #05070aa8 0 4.5px, #f1efe83d 5px 6.5px, #0000 7px) 50% 50%/25px 25px;
+  background: radial-gradient(circle, #05070aa8 0 4.5px, #f1efe83d 5px 6.5px, #0000 7px) 0 0/25px 25px round;
 }
 .fill {
   position: absolute;
@@ -864,6 +877,12 @@ input[type='range'] {
   #ui[data-steer='touch'] .lever {
     height: 8.5vh;
   }
+  #ui[data-touch] #gauge {
+    right: auto;
+    left: 50%;
+    width: 30vw;
+    transform: translateX(-50%);
+  }
   #ui[data-touch][data-steer='touch'] #gauge {
     left: 16px;
     bottom: calc(var(--sb) + 116px);
@@ -935,7 +954,7 @@ input[type='range'] {
       <h1><svg class="logo" role="img" aria-label="Тёмный бор"><use href="#logo"/></svg></h1>
       <div><p class="sub">Ночной гравийный спецучасток</p><p class="facts" id="facts"></p></div>
       <button id="go" class="plate"><span>Старт</span></button>
-      <div class="row"><button id="demo" class="line">Показать трассу</button><button data-open="opts" class="line">Настройки</button></div>
+      <div class="row"><button id="demo" class="line">Показать трассу</button><button data-open="opts" class="line">Настройки</button><claude-share></claude-share></div>
       <p id="howto" class="how"></p>
     </div>
     <svg id="mmap" aria-hidden="true"></svg>
@@ -4531,7 +4550,7 @@ void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;if(!bark&&a.a<.38)discard;
         ],
         path = catmull(P, 7);
       for (let k = 0; k < path.length - 1; k += 2) {
-        m.paint((k >> 1) % 4 < 2 ? c1 : c2, [0.38, 0, 11, 0]);
+        m.paint((abs(k - 27) >> 2) % 2 ? c2 : c1, [0.38, 0, 11, 0]);
         m.tube(path.slice(k, k + 3), R, 16);
       }
       m.paint('#ffffff', [0.5, 0, 11, 0]);
@@ -8111,7 +8130,7 @@ void main(){vec2 s=gl_FragCoord.xy*uPx;vec4 sc=texture(uT2,s);float vis=1.-smoot
  vec2 e=uTx;float h=b.r+y.r*.8,hx=texture(uT0,uv+vec2(e.x,0.)).r-texture(uT0,uv-vec2(e.x,0.)).r+(texture(uT1,uv+vec2(e.x*2.,0.)).r-texture(uT1,uv-vec2(e.x*2.,0.)).r)*.8,hy=texture(uT0,uv+vec2(0.,e.y)).r-texture(uT0,uv-vec2(0.,e.y)).r+(texture(uT1,uv+vec2(0.,e.y*2.)).r-texture(uT1,uv-vec2(0.,e.y*2.)).r)*.8;
  float n1=texture(uNz,px*.0045).r,n2=texture(uNz,px*.021).g;float mud=smoothstep(.16,.52,b.r*uDirt+y.r+(n2-.5)*.10),film=b.g*(.55+.45*uDirt)+y.g*.35;
  /* грязь: свет снаружи по рельефу и просвет яркой дороги */
- vec3 blur=texture(uT3,s).rgb*.30,tn=mix(vec3(.74,.66,.60),vec3(1.16,1.03,.92),n1);float re=clamp(.80+hy*.42+hx*.15+(n2-.5)*.7,.4,1.35);
+ vec3 blur=texture(uT3,s).rgb*.30,tn=mix(vec3(.74,.66,.60),vec3(1.16,1.03,.92),n1)*mix(vec3(1.),vec3(.62,.52,.43),smoothstep(.12,.45,y.r));/* свежая грязь темнее сухой */float re=clamp(.80+hy*.42+hx*.15+(n2-.5)*.7,.4,1.35);
  vec3 mc=tn*(uLg*re+blur*vec3(.86,.90,.98)*(.7+.3*re));vec3 fc=vec3(1.05,.98,.90)*(uLg*1.15+blur*.65);
  float am=mud*.94,af=clamp(film,0.,1.)*.62*(1.-am);vec3 c=mc*am+fc*af;float a=am+af;
  /* капли воды */
@@ -8119,14 +8138,17 @@ void main(){vec2 s=gl_FragCoord.xy*uPx;vec4 sc=texture(uT2,s);float vis=1.-smoot
  o=vec4(c+blur*.012,a)*vis;}`;
   /* свежие брызги: точки с рваными краями в слой dyn */
   const VS_SPLAT = `in vec4 aI;in vec4 aJ;out vec2 q;out vec4 k;void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.;q=c*1.4;k=aJ;float a=aJ.x*6.283;vec2 d=mat2(cos(a),sin(a),-sin(a),cos(a))*(c*1.4)*aI.zw;gl_Position=vec4(aI.xy*2.-1.+d*2.,0.,1.);}`;
-  const FS_SPLAT = `in vec2 q;in vec4 k;uniform sampler2D uNz;out vec4 o;void main(){float a=atan(q.y,q.x),r=length(q),n=texture(uNz,vec2(a*.16+k.x*7.,k.x*3.)).r-.5,m=texture(uNz,q*.13+k.x*5.).g-.5,d=r*(1.+n*.55)+m*.42,v=smoothstep(.92,.72,d);v*=.52+.48*smoothstep(1.,.25,d+(texture(uNz,q*.31+k.x*3.).g-.5)*.7);o=vec4(v*k.y,v*k.z,v*k.w,1.);}`;
+  const FS_SPLAT = `in vec2 q;in vec4 k;uniform sampler2D uNz;out vec4 o;
+void main(){float a=atan(q.y,q.x)*.15915,r=length(q),n=texture(uNz,vec2(a,k.x*3.)).r-.5,f=texture(uNz,vec2(a*2.,k.x*5.+.3)).g;
+ /* ядро неровное, из него торчат лучи: так комок расплющивается о стекло */
+ float R=min(.58+n*.55+.85*smoothstep(.56,.82,f),1.3),v=smoothstep(R+.07,R*.70,r);v*=clamp(.66+.34*smoothstep(.15,.85,r/R)+(texture(uNz,q*.19+k.x*3.).g-.5)*.8,.25,1.);o=vec4(v*k.y,v*k.z,v*k.w,1.);}`;
   /* щётка стирает: полоса между прошлым и новым углом */
   const FS_WIPE = `in vec2 v;uniform vec4 uGw,uW[2];uniform vec2 uA;uniform float uK;out vec4 o;
 void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(470.5-px.y)/1000.;vec3 d=vec3(x,y*${cos(PIT0).toFixed(6)}-${sin(PIT0).toFixed(6)},-${cos(PIT0).toFixed(6)}-y*${sin(PIT0).toFixed(6)});float t=.825/(d.y-.8*d.z);vec2 g=vec2(-.37+d.x*t,(.35+d.z*t+.90)/.7809);float m=0.;
  for(int i=0;i<2;i++){vec2 e=g-uW[i].xy;float r=length(e),a=atan(e.y,e.x);m=max(m,step(r,uW[i].z)*step(.05,r)*step(uA.x,a)*step(a,uA.y));}o=vec4(0.,0.,0.,m*uK);}`;
   function buildGlass(q) {
     GLS.base = glassTexture(q);
-    const W = q ? 1024 : 512,
+    const W = q ? 1536 : 1024,
       H = Math.round((W * GW.h) / GW.w);
     GLS.dyn = tex2(W, H, gl.RGBA8, { clamp: 1 });
     GLS.f = fbo([GLS.dyn]);
@@ -8166,21 +8188,23 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
   }
   /* брызги: n капель, сила a, kind 0 — грязь, 1 — вода с грязью; cx — центр по ширине 0…1 */
   function splat(n, a, kind = 0, cx = -1) {
-    for (let i = 0; i < n && GLS.q.length < 150; i++) {
-      const b = pow(rnd0(), 3),
-        R = lerp(0.0013, 0.0125, b) * (kind ? 1.3 : 1),
-        u = cx < 0 ? rnd0() : clamp(cx + (rnd0() + rnd0() - 1) * 0.42, 0, 1);
-      GLS.q.push([
-        u,
-        pow(rnd0(), 0.8),
-        R,
-        ((R * GW.w) / GW.h) * (0.75 + rnd0() * 0.7),
-        rnd0(),
-        a * (0.5 + 0.6 * rnd0()) * (kind ? 0.7 : 1),
-        kind ? 0.5 * rnd0() : 0,
-        kind ? rnd0() * 0.8 : 0,
-      ]);
-      GLS.dirt += R * R * 70 * a;
+    const K = GW.w / GW.h,
+      put = (u, v, R, st, s) => {
+        if (GLS.q.length < 160) GLS.q.push([u, v, R, R * K * st, rnd0(), s, kind ? 0.5 * rnd0() : 0, kind ? rnd0() * 0.8 : 0]);
+      };
+    for (let i = 0; i < n; i++) {
+      const R = lerp(0.0012, 0.0085, pow(rnd0(), 4)) * (kind ? 1.25 : 1),
+        u = cx < 0 ? rnd0() : clamp(cx + (rnd0() + rnd0() - 1) * 0.42, 0, 1),
+        v = pow(rnd0(), 0.8),
+        s = a * (0.5 + 0.6 * rnd0()) * (kind ? 0.7 : 1);
+      put(u, v, R, 0.9 + rnd0() * 0.8, s);
+      GLS.dirt += R * R * 180 * a;
+      /* крупный комок разлетается: вокруг мелкие капли, больше вверх, куда их гонит ветер */
+      for (let c = R > 0.0028 ? (3 + rnd0() * 6) | 0 : 0; c > 0; c--) {
+        const b = rnd0() * TAU,
+          e = R * (1.1 + rnd0() * 2.4);
+        put(u + cos(b) * e, v + (sin(b) * 0.8 + 0.5) * e * K, R * (0.12 + 0.24 * rnd0()), 1 + rnd0(), s);
+      }
     }
   }
   function glassUpdate(dt) {
@@ -8311,7 +8335,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     M4.mul(SM, RD.carM, M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, -CKS.wheel)));
     um(p, 'uM', SM);
     drawM(CK.wheel);
-    const Hc = M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, -CKS.wheel), SW.I0);
+    /* руки идут за рулём, а на больших углах скользят по ободу и не закрывают дорогу */
+    const Hc = M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, -0.74 * Math.tanh(CKS.wheel / 0.74)), SW.I0);
     M4.mul(HM, RD.carM, Hc);
     um(p, 'uM', HM);
     drawM(CK.hL);
@@ -9675,20 +9700,26 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       if (TILT.cal.length > 90) TILT.cal.shift();
     }
   }
-  addEventListener('deviceorientation', e => {
-    if (e.beta == null || e.gamma == null) return;
-    const b = e.beta * DEG,
-      g = e.gamma * DEG;
-    setUp(-cos(b) * sin(g), sin(b), cos(b) * cos(g), 'гироскоп');
-  });
-  addEventListener('devicemotion', e => {
-    const a = e.accelerationIncludingGravity;
-    if (!a || a.x == null || (TILT.src === 'гироскоп' && performance.now() - TILT.t < 300)) return;
-    const s = IOS ? -1 : 1;
-    /* сырой акселерометр шумит — сглаживаем */ const k = TILT.src ? 0.25 : 1;
-    TILT.lp = TILT.lp ? TILT.lp.map((v, i) => lerp(v, s * [a.x, a.y, a.z][i], k)) : [s * a.x, s * a.y, s * a.z];
-    setUp(...TILT.lp, 'акселерометр');
-  });
+  let heard = false;
+  function listenMotion() {
+    if (heard) return;
+    heard = true;
+    addEventListener('deviceorientation', e => {
+      if (e.beta == null || e.gamma == null) return;
+      const b = e.beta * DEG,
+        g = e.gamma * DEG;
+      setUp(-cos(b) * sin(g), sin(b), cos(b) * cos(g), 'гироскоп');
+    });
+    /* запасной путь — акселерометр: шумит, поэтому сглаживаем; на iPhone его знак обратный */
+    addEventListener('devicemotion', e => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null || (TILT.src === 'гироскоп' && performance.now() - TILT.t < 300)) return;
+      const s = IOS ? -1 : 1,
+        v = [s * a.x, s * a.y, s * a.z];
+      TILT.lp = TILT.lp ? TILT.lp.map((x, i) => lerp(x, v[i], 0.25)) : v;
+      setUp(...TILT.lp, 'акселерометр');
+    });
+  }
   const tiltLive = () => performance.now() - TILT.t < 1200;
   /* «ровно» — среднее положение за последнюю секунду */
   function calibrate(maxDeg = 40) {
@@ -9696,26 +9727,37 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const m = TILT.cal.reduce((a, b) => a + b, 0) / TILT.cal.length;
     TILT.zero = abs(m) < maxDeg ? m : 0;
   }
-  /* Доступ к датчикам. На странице claude.ai его выдаёт claude.use, на iPhone — requestPermission, на остальных он открыт */
+  /* Доступ к датчикам. На обычной странице их можно слушать сразу (iPhone спросит по нажатию). На claude.ai сначала
+   нужен ответ на запрос: само прослушивание уже вызвало бы вопрос до того, как игрок нажал «Старт» */
   let PERM = null,
     PST = '';
   const ses = (k, v) => {
-    try {
-      return v === undefined ? sessionStorage.getItem(k) : v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v);
-    } catch {
-      return null;
-    }
-  };
-  if (window.claude?.use)
-    window.claude
-      .use('permissions')
-      .then(async p => {
-        PERM = p;
-        PST = p ? String(await p.state('motion')) : '';
-        if (ses('rally.ask') && PST === 'granted') toast('Датчик наклона разрешён. Нажмите «Старт».');
-        ses('rally.ask', null);
-      })
-      .catch(() => {});
+      try {
+        return v === undefined ? sessionStorage.getItem(k) : v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v);
+      } catch {
+        return null;
+      }
+    },
+    pause = ms => new Promise(r => setTimeout(r, ms));
+  const permP = window.claude?.use
+    ? window.claude
+        .use('permissions')
+        .then(async p => {
+          PERM = p;
+          if (!p) return;
+          PST = String(await p.state('motion'));
+          if (PST === 'granted') {
+            listenMotion();
+            if (ses('rally.ask')) toast('Датчик наклона включён. Нажмите «Старт».');
+          } else if (PST === 'unavailable') {
+            TILT.state = 'off';
+            syncUi();
+          }
+          ses('rally.ask', null);
+        })
+        .catch(() => {})
+    : null;
+  if (!permP) listenMotion();
   async function askMotion() {
     if (tiltLive()) return true;
     TILT.state = 'ask';
@@ -9723,24 +9765,30 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       TILT.state = 'off';
       return false;
     };
+    if (permP && !PERM) await Promise.race([permP, pause(1500)]);
     if (PERM && PST !== 'granted') {
-      if (PST === 'unavailable' || PST === 'denied') return off();
+      if (PST === 'unavailable') return off();
       /* после согласия страница перезагружается сама */ ses('rally.ask', '1');
       try {
         await PERM.request(['motion']);
         PST = String(await PERM.state('motion'));
-      } catch {}
+      } catch {
+        PST = 'denied';
+      }
+      if (PST === 'granted') await pause(1500);
       ses('rally.ask', null);
+      if (PST === 'denied' || PST === 'unavailable') return off();
     }
+    listenMotion();
     for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent])
       if (E && typeof E.requestPermission === 'function')
         try {
-          await E.requestPermission();
+          if ((await E.requestPermission()) === 'denied') PST = 'denied';
         } catch {}
     const t = performance.now();
     while (performance.now() - t < 1100) {
       if (tiltLive()) return true;
-      await new Promise(r => setTimeout(r, 60));
+      await pause(60);
     }
     return off();
   }
@@ -10587,6 +10635,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       fade: 0,
       note: null,
       delta: 0,
+      spT: 0,
       wrong: 0,
       hint: 0,
     };
@@ -10686,12 +10735,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     } catch (e) {
       console.error(e);
     }
-    /* датчик спрашиваем первым: на iPhone разрешение показывается только прямо из нажатия */
-    const ask = !demo && TOUCH && SET.steer === 'tilt' ? askMotion().catch(() => false) : null;
-    goFull();
     if (!demo) say('Приготовиться');
-    if (ask && !(await ask))
-      toast('Датчик наклона здесь недоступен, поэтому руль на экране слева. Наклон работает, если открыть страницу в браузере телефона.', 6500);
+    /* датчик спрашиваем первым и прямо из нажатия; полный экран — после ответа, иначе он закрыл бы вопрос о доступе */
+    if (!demo && TOUCH && SET.steer === 'tilt' && !(await askMotion().catch(() => false)))
+      toast(
+        PST === 'denied'
+          ? 'Доступ к датчику не разрешён, поэтому руль на экране слева.'
+          : 'Датчик наклона здесь недоступен, поэтому руль на экране слева. Наклон работает, если открыть страницу в браузере телефона.',
+        6500,
+      );
+    goFull();
     GAME.busy = false;
     syncUi();
     beginRace(demo);
@@ -10714,6 +10767,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       fin: 0,
       note: null,
       delta: 0,
+      spT: 0,
       wrong: 0,
       beep: 9,
       hint: 0,
@@ -10935,10 +10989,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const q = floor((C.s - TR.start) / ((TR.finish - TR.start) / 4));
     if (q > G.sp && q < 4) {
       G.sp = q;
+      G.spT = G.t;
       const e = $('delta');
       e.textContent = sgn(G.delta) + (BEST ? ' к рекорду' : ' к графику');
       e.className = G.delta < 0 ? 'good' : 'bad';
       beep(G.delta < 0 ? 980 : 520, 0.12, 0.14);
+    }
+    /* результат отсечки виден шесть секунд, дальше — только текущая разница на приборке */
+    if (G.spT && G.t - G.spT > 6) {
+      G.spT = 0;
+      $('delta').textContent = '';
     }
     /* застрял, улетел или перевернулся */
     G.stuck = C.kmh < 4 && I.gas > 0.3 ? G.stuck + dt : C.kmh > 9 ? 0 : G.stuck;
@@ -11045,7 +11105,6 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function openOpts() {
     UI.classList.add('opts');
     syncOpts();
-    if (TOUCH && SET.steer === 'tilt' && !tiltLive()) askMotion().then(syncOpts);
   }
   function closeOpts() {
     UI.classList.remove('opts');
@@ -11068,7 +11127,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       ? `Датчик работает (${TILT.src}). Держите телефон ровно, как в игре, и нажмите кнопку.`
       : TILT.state === 'off'
         ? 'Датчик наклона здесь недоступен: откройте страницу в браузере телефона по адресу https и разрешите доступ к движению.'
-        : 'Жду данные датчика…';
+        : TILT.state === 'ask'
+          ? 'Жду данные датчика…'
+          : 'Датчик включится по кнопке ниже или при старте.';
+    $('calib').textContent = tiltLive() ? 'Запомнить «ровно»' : 'Включить датчик';
     $('o-sens').parentNode.style.display = TOUCH ? '' : 'none';
     $('oforce').disabled = !FORCE.live;
     $('fhint').textContent = !TOUCH
@@ -11086,9 +11148,18 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('bpause').onclick = pauseGame;
     $('breset').onclick = () => rescue();
     $('calib').onclick = () => {
-      calibrate();
-      syncOpts();
-      toast('Запомнил: сейчас руль прямо.', 1800);
+      if (tiltLive()) {
+        calibrate();
+        syncOpts();
+        toast('Запомнил: сейчас руль прямо.', 1800);
+      } else {
+        const w = askMotion();
+        syncOpts();
+        w.then(() => {
+          syncOpts();
+          syncUi();
+        });
+      }
     };
     for (const b of document.querySelectorAll('[data-open]')) b.onclick = openOpts;
     const A = {
