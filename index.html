@@ -540,6 +540,9 @@ claude-share {
 #brake .fill {
   background: linear-gradient(0deg, #a5483f, #d8281e);
 }
+#brake.rev .fill {
+  background: linear-gradient(0deg, #8e9299, #f1efe8);
+}
 .ped em {
   position: absolute;
   left: 0;
@@ -1325,6 +1328,15 @@ input[type='range'] {
     return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
   };
   const qconj = q => [-q[0], -q[1], -q[2], q[3]];
+  /* кратчайший поворот от u к v; смесь двух поворотов */
+  const qfrom = (u, v) => {
+      const c = vcross(u, v);
+      return qnorm([c[0], c[1], c[2], vlen(u) * vlen(v) + vdot(u, v)]);
+    },
+    qmix = (a, b, t) => {
+      const k = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t;
+      return qnorm(a.map((x, i) => x * (1 - t) + b[i] * k));
+    };
 
   /* ═══════════════════════════════════════════════════════════════════════════
    2. ТРАССА: спецучасток «Тёмный бор»
@@ -1458,6 +1470,10 @@ input[type='range'] {
         a = lerp(a, slope[i], 0.22);
         slope[i] = a;
       }
+    /* вода стоит только на ровном месте: у луж уклон плавно сходит на нет */
+    for (const f of FEATURES)
+      if (f.t === 'puddle')
+        for (let i = max(0, f.s - f.len - 34); i < min(N, f.s + f.len + 34); i++) slope[i] *= smooth(f.len, f.len + 34, abs(i - f.s));
     const x = new Float64Array(N),
       y = new Float64Array(N),
       z = new Float64Array(N),
@@ -1644,6 +1660,8 @@ input[type='range'] {
       f = s - i;
     return a[i] + (a[min(i + 1, a.length - 1)] - a[i]) * f;
   };
+  /* Уровень воды относительно оси дороги, м. Дно лужи — чаша 7 см и колеи, колёса уходят под воду */
+  const WATER = -0.032;
   /* Поперечный профиль: колеи, гребень, отвалы щебня по краям, кюветы, откосы */
   function profile(s, d, w, wet) {
     const ad = abs(d),
@@ -1652,7 +1670,7 @@ input[type='range'] {
     let h = -0.018 * min(ad, w) - bk * clamp(d, -w - 0.5, w + 0.5);
     const r = (ad - 0.84) / 0.3,
       ra = 0.7 + 0.5 * noise2(s / 17, side * 0.3);
-    h -= (0.05 + 0.05 * wet) * ra * exp(-r * r);
+    h -= (0.05 + 0.02 * wet) * ra * exp(-r * r) + 0.07 * wet * smooth(2.5, 1.2, ad);
     h += 0.022 * exp(-(d * d) / 0.16);
     const e = (ad - (w - 0.22)) / 0.3;
     h += (0.05 + 0.05 * max(0, noise2(s / 9, side))) * exp(-e * e);
@@ -3278,7 +3296,7 @@ vec3 lit(vec3 P,vec3 N,vec3 V,vec3 alb,float rough,float f0,float ao,float ls,fl
 void main(){P=aP;N0=aN;sd=aU;C=aC;gl_Position=uVP*vec4(aP,1.);}`;
   const FS_GROUNDW =
     GL_LIGHT +
-    `in vec3 P,N0;in vec2 sd;in vec4 C;uniform sampler2DArray uGa,uGn;out vec4 o;
+    `in vec3 P,N0;in vec2 sd;in vec4 C;uniform sampler2DArray uGa,uGn;uniform float uWt;out vec4 o;
 void main(){
  vec3 V=uEye-P;float dist=length(V);V/=dist;float hw=C.x*8.,wet=C.y,ao=C.z;vec3 N=normalize(N0);
  vec4 n1=texture(uNz,P.xz*.017),n2=texture(uNz,P.xz*.121+.3);
@@ -3292,17 +3310,52 @@ void main(){
  LAY(w.x,0.,1.)LAY(w.y,1.,.83)LAY(w.z,2.,.71)LAY(w.w,3.,.9)
  A/=W;B/=W;vec3 alb=A.rgb;float h=A.a,rough=B.z,cav=B.w;
  alb*=.70+.62*n1.r;alb*=.86+.28*texture(uNz,P.xz*.0043).g;alb=mix(alb,alb*vec3(1.07,.98,.88),(st2-.3)*road);alb*=mix(vec3(1.),vec3(1.16,.96,.80),road);alb*=mix(vec3(1.),vec3(2.0,1.7,1.25),w.w);
- /* свежая рыхлая кромка, сырость и лужи */
+ /* свежая рыхлая кромка, сырость и лужи: wd — глубина воды, м; берег рвут шум и камешки */
  float edge=road*smoothstep(hw-.9,hw-.25,ad);alb*=1.+.20*edge;
- float damp=clamp(wet*1.25+rut*.25*road*smoothstep(.45,.7,n1.g)+(n2.g-.5)*.4*wet,0.,1.);
- float pud=smoothstep(.02,.16,wet*(.62+.55*rut)+(n2.r-.5)*.62*wet-.42-h*.10)*road;
- alb*=mix(1.,.46,damp*.9);rough=mix(rough,.34,damp*.8);
+ float wd=C.w*.25-.05+((n2.r-.5)*.055+(n1.g-.5)*.075-h*.026)*step(.004,C.w),pud=smoothstep(0.,.007,wd)*road,mud=1.-exp(-max(wd,0.)*46.);
+ float damp=clamp(smoothstep(-.050,-.004,wd)*step(.004,C.w)+rut*.25*road*smoothstep(.45,.7,n1.g)+wet*.35,0.,1.);
+ alb*=mix(1.,.44,damp*.9);rough=mix(rough,.34,damp*.8);
  vec2 nm=(B.xy*2.-1.)*mix(1.25,.8,cmp);vec3 n=normalize(N+vec3(nm.x,0.,nm.y));
- if(pud>.0){vec2 r=vec2(texture(uNz,P.xz*.7+uT*.035).r,texture(uNz,P.xz*.7-uT*.03+.5).g)-.5;n=normalize(mix(n,vec3(r.x*.05,1.,r.y*.05),pud));alb=mix(alb,vec3(.028,.021,.015),pud);rough=mix(rough,.05,pud);cav=mix(cav,1.,pud);}
+ /* дно сквозь воду видно только у берега, дальше — взвешенный ил */
+ if(pud>0.){float k=pud*mix(.45,1.,mud);alb=mix(alb,vec3(.085,.062,.041)*(.80+.4*n1.r),pud*mud);n=normalize(mix(n,vec3(0.,1.,0.),k));rough=mix(rough,.95,pud);cav=mix(cav,1.,k);}
  float ca=carAO(P);float f0=mix(.03,.045,damp);
- vec3 c=lit(P,n,V,alb,rough,f0,ao*cav*ca,.88*(1.-pud),.02);
- float fr=f0+(1.-f0)*pow(1.-max(dot(n,V),0.),5.);if(damp>.03)c+=env(P,reflect(-V,n),rough)*fr*mix(damp*.35,1.,pud)*ca;
- o=vec4(fog(c,P),0.);}`;
+ vec3 c=lit(P,n,V,alb,rough,f0,ao*cav*ca,.88*(1.-.35*pud),.02);
+ /* отражения воды рисует отдельный проход (маска — отрицательная альфа); в зеркале хватает простых */
+ float fr=f0+(1.-f0)*pow(1.-max(dot(n,V),0.),5.),dry=uWt>.5?1.-pud:1.;if(damp>.03&&dry>0.)c+=env(P,reflect(-V,n),mix(rough,.05,pud))*fr*mix(damp*.35,1.,pud)*ca*dry;
+ o=vec4(fog(c,P),uWt>.5?-pud:0.);}`;
+  /* ── Вода: полноэкранный проход, трогает только точки с маской воды.
+   Отражение ищется лучом по глубине кадра: деревья, вешки, небо, фонари машины. Мимо экрана — небо и лес из env ── */
+  const FS_WATER =
+    GL_LIGHT +
+    `in vec2 v;uniform sampler2D uT0,uDp;uniform mat4 uIVP,uVP;uniform vec2 uNF,uWk;out vec4 o;
+float ln(float z){return 2.*uNF.x*uNF.y/(uNF.y+uNF.x-(z*2.-1.)*(uNF.y-uNF.x));}
+void main(){ivec2 px=ivec2(gl_FragCoord.xy);vec4 c=texelFetch(uT0,px,0);float z=texelFetch(uDp,px,0).r;vec4 f=uIVP*vec4(vec3(v,z)*2.-1.,1.);vec3 P=f.xyz/f.w;
+ /* производные берутся до выхода: после него они не определены */
+ vec2 gx=dFdx(P.xz)*.3,gy=dFdy(P.xz)*.3;if(c.a>=0.){o=c;return;}
+ vec3 V=uEye-P;float L=length(V);V/=L;
+ /* рябь: местами гладь, местами морщит ветром; за колёсами вода взбита, от стоящих колёс идут круги */
+ vec3 q=(uCarI*vec4(P,1.)).xyz;float gs=smoothstep(.42,.64,textureLod(uNz,P.xz*.10+uT*.007,0.).r*.65+textureLod(uNz,P.xz*.31-uT*.011,0.).g*.35)*smoothstep(-.1,-.75,c.a),
+ tb=uWk.x*smoothstep(1.7,.6,abs(q.x))*smoothstep(-1.9,-1.1,q.z)*smoothstep(uWk.y,uWk.y*.3,q.z)*step(abs(q.y),1.5);
+#define RIP(s,t) textureGrad(uNz,P.xz*s+uT*t,gx*s,gy*s)
+ vec2 r=(RIP(.55,vec2(.021,.013)).rg+RIP(1.7,-vec2(.031,.043)).gr-1.)*mix(.025,.14,gs)+(RIP(2.6,vec2(.9,.7)).rg-.5)*tb*.55;
+ vec2 w=vec2(abs(q.x)-.765,abs(q.z)-1.27);float rd=length(w)+.02,rg=sin(rd*24.-uT*13.)*exp(-rd*1.5)*uWk.x*.10*smoothstep(.2,.5,rd)*step(abs(q.y),1.5);
+ vec2 rw=w/rd*sign(q.xz)*rg;r+=rw.x*vec2(uCarI[0].x,uCarI[2].x)+rw.y*vec2(uCarI[0].z,uCarI[2].z);r/=1.+L*.02;
+ vec3 n=normalize(vec3(r.x,1.,r.y)),R=reflect(-V,n);
+ /* вдали видны только гребни, повёрнутые к глазу: они отражают не дальний берег, а небо повыше */
+ R.y=max(R.y,.004)+gs*(.05+.5*smoothstep(.30,.80,RIP(.9,vec2(.05,.03)).b)*(1.-V.y)*(1.-V.y));R=normalize(R);
+ vec4 a=uVP*vec4(P,1.),b=uVP*vec4(P+R*170.,1.);vec3 A=a.xyz/a.w*.5+.5,D=b.xyz/max(b.w,.01)*.5+.5-A,y=A;
+ float m=1.;if(D.y>0.)m=min(m,(.999-A.y)/D.y);if(abs(D.x)>1e-5)m=min(m,((D.x>0.?.999:.001)-A.x)/D.x);
+ float j=ign(gl_FragCoord.xy+uFr*5.588),t0=0.,hit=0.;
+ for(int i=0;i<WN;i++){float t1=m*(float(i)+.15+.85*j)/float(WN);vec3 s=A+D*t1;
+  if(textureLod(uDp,s.xy,0.).r<s.z){float lo=t0,hi=t1;for(int k=0;k<4;k++){float h=(lo+hi)*.5;vec3 g=A+D*h;if(textureLod(uDp,g.xy,0.).r<g.z)hi=h;else lo=h;}
+   y=A+D*hi;float ls=ln(textureLod(uDp,y.xy,0.).r),lr=ln(y.z);if(lr-ls<.30+.07*lr){hit=1.;break;}}
+  t0=t1;}
+ /* луч ушёл вдаль: годится всё, что стоит за водой; кузов и салон — нет */
+ if(hit<.5){y=A+D*m;hit=m>.98||D.y>0.?step(L*1.05,ln(textureLod(uDp,y.xy,0.).r)):0.;}
+ vec4 s=textureLod(uT0,y.xy,0.);hit*=smoothstep(0.,.07,1.-y.y)*smoothstep(0.,.05,min(y.x,1.-y.x));
+ vec3 e=hit<.99?env(P,R,.12):vec3(0.);e=mix(e,s.rgb,hit)*1.5;
+ float F=.12+.88*pow(1.-max(dot(n,V),0.),2.7);
+ o=vec4(mix(c.rgb,c.rgb*(1.-F)+e*F,min(-c.a,1.)),0.);}`;
   /* ── Деревья и кусты: ствол и ветки одним рисованием ── */
   const VS_VEG = `in vec3 aP;in vec4 aN;in vec2 aU;in vec4 aC;in vec4 aI,aJ;uniform mat4 uVP;uniform float uT;uniform vec4 uCarP;
 out vec3 P,N;out vec2 uv;out vec4 tc;flat out float fd;
@@ -3848,19 +3901,28 @@ void main(){vec3 V=normalize(uEye-P),n=normalize(N),on=normalize(ON),nn;float l=
       i8 = new Int8Array(B),
       u8 = new Uint8Array(B),
       H = new Float32Array(N * nc * 3),
+      dep = new Uint8Array(N * nc),
       nn = { s: 0, d: 0, ad: 0, i: 0 };
     for (let i = 0; i < N; i++) {
       const hw = TR.hw[i],
         c = cos(TR.psi[i]),
-        s = sin(TR.psi[i]);
+        s = sin(TR.psi[i]),
+        wet = TR.wet[i],
+        lv = TR.y[i] + WATER - 0.03 * (1 - wet);
       for (let j = 0; j < nc; j++) {
         const d = COLS[j][0] * hw + COLS[j][1],
           q = (i * nc + j) * 3,
           x = TR.x[i] + c * d,
-          z = TR.z[i] + s * d;
+          z = TR.z[i] + s * d,
+          y = groundH(x, z, nn);
         H[q] = x;
         H[q + 2] = z;
-        H[q + 1] = groundH(x, z, nn) - (j === 0 || j === nc - 1 ? 0.45 : 0);
+        H[q + 1] = y - (j === 0 || j === nc - 1 ? 0.45 : 0);
+        /* лужа: сетка поднимается до глади воды, глубина от −5 до 20 см уходит в шейдер */
+        if (wet > 0 && abs(d) < min(2.7, hw - 0.3)) {
+          dep[i * nc + j] = sat((lv - y + 0.05) / 0.25) * 255;
+          H[q + 1] = max(y, lv);
+        }
       }
     }
     for (let i = 0; i < N; i++)
@@ -3889,7 +3951,7 @@ void main(){vec3 V=normalize(uEye-P),n=normalize(N),on=normalize(ON),nn;float l=
         u8[k * 28 + 24] = (TR.hw[i] / 8) * 255;
         u8[k * 28 + 25] = TR.wet[i] * 255;
         u8[k * 28 + 26] = groundAO(i, abs(d), TR.hw[i]) * 255;
-        u8[k * 28 + 27] = 255;
+        u8[k * 28 + 27] = dep[k];
       }
     const idx = new Uint32Array((N - 1) * (nc - 1) * 6);
     let o = 0;
@@ -4778,9 +4840,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
 
   /* уровни качества */
   const QS = [
-    { name: 'Низкое', res: 0.62, dpr: 1.5, sh: 0, near: 20, view: 150, grass: 30, small: 42, vol: 5, mb: 5, mir: 0 },
-    { name: 'Среднее', res: 0.74, dpr: 1.75, sh: 1024, near: 27, view: 190, grass: 42, small: 60, vol: 8, mb: 7, mir: 3 },
-    { name: 'Высокое', res: 0.92, dpr: 2, sh: 1536, near: 38, view: 240, grass: 58, small: 80, vol: 12, mb: 10, mir: 2 },
+    { name: 'Низкое', res: 0.62, dpr: 1.5, sh: 0, near: 20, view: 150, grass: 30, small: 42, vol: 5, mb: 5, mir: 0, wn: 10 },
+    { name: 'Среднее', res: 0.74, dpr: 1.75, sh: 1024, near: 27, view: 190, grass: 42, small: 60, vol: 8, mb: 7, mir: 3, wn: 16 },
+    { name: 'Высокое', res: 0.92, dpr: 2, sh: 1536, near: 38, view: 240, grass: 58, small: 80, vol: 12, mb: 10, mir: 2, wn: 26 },
   ];
   const RD = {
     q: 1,
@@ -4809,6 +4871,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     exp: 1.25,
     tail: 0,
     fade: 1,
+    wat: false,
+    churn: 0,
+    churnL: 4,
     stats: {},
   };
   function compileAll(q) {
@@ -4819,6 +4884,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('bark', VS_FULL, FS_BARK);
     prog('impBake', VS_VEG, FS_IMPB);
     prog('ground', VS_GROUND, FS_GROUNDW, sh + low);
+    prog('water', VS_FULL, FS_WATER, 'WN=' + QS[q].wn);
     prog('veg', VS_VEG, FS_VEG, sh + 'LOW');
     prog('imp', VS_IMP, FS_IMP, sh);
     prog('grass', VS_GRASS, FS_GRASS, sh);
@@ -4903,7 +4969,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       };
     RD.tx = [];
     RD.fb = [];
-    RD.cT = T(w, h, HDR, { clamp: 1, near: 1 });
+    RD.cT = T(w, h, HDR, o);
     RD.dT = T(w, h, gl.DEPTH_COMPONENT24, { clamp: 1, near: 1 });
     RD.main = F([RD.cT], RD.dT);
     RD.hT = [T(w, h, HDR, o), T(w, h, HDR, o)];
@@ -5159,6 +5225,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     M4.mul(RD.LM, LP, M4.view(LV, p, d, u));
   }
 
+  /* Лужи: центр и полудлина. Далеко от них проход воды не нужен */
+  const POOLS = FEATURES.filter(f => f.t === 'puddle').map(f => [TR.x[f.s], TR.z[f.s], f.len]);
   /* Камера: позиция, взгляд, верх, угол обзора */
   const CAM = { p: [0, 2, 0], f: [0, 0, -1], u: [0, 1, 0], fov: 50 * DEG, near: 0.08 };
   const HOOK = { opaque: [], shadow: [], blend: [], glass: [], pre: [] };
@@ -5225,12 +5293,25 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.disable(gl.POLYGON_OFFSET_FILL);
       bind(UNIT.uSh, RD.shT);
     }
+    RD.wat = HDR !== gl.RGBA8 && POOLS.some(l => hypot(l[0] - C.p[0], l[1] - C.p[2]) < l[2] + 130);
     scene(RD.main, RD.VPj, C.p, VIS, Q, true);
-    /* объёмный свет, половинное разрешение */
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
+    let p;
+    /* отражения в лужах: читает кадр и глубину, пишет в mT, который до размытия свободен */
+    if (RD.wat) {
+      target(RD.mF);
+      p = use(progFinish(PROGS.water), RD.VP);
+      bind(UNIT.uT0, RD.cT);
+      bind(UNIT.uDp, RD.dT);
+      um(p, 'uIVP', RD.IVP);
+      u2(p, 'uNF', C.near, 700);
+      u2(p, 'uWk', RD.churn, RD.churnL);
+      tri();
+    }
+    /* объёмный свет, половинное разрешение */
     target(RD.vF);
-    let p = use(progFinish(PROGS.vol));
+    p = use(progFinish(PROGS.vol));
     bind(UNIT.uDp, RD.dT);
     um(p, 'uIVP', RD.IVP);
     u2(p, 'uVK', RD.volK ?? 0.0045, 0);
@@ -5240,7 +5321,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     target(RD.hF[cur]);
     p = progFinish(PROGS.taa);
     gl.useProgram(p.h);
-    bind(UNIT.uT0, RD.cT);
+    bind(UNIT.uT0, RD.wat ? RD.mT : RD.cT);
     bind(UNIT.uT1, RD.hT[RD.hist]);
     bind(UNIT.uT2, RD.vT);
     um(p, 'uRe', REP);
@@ -5333,6 +5414,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     if (full) for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
     gl.enable(gl.CULL_FACE);
     p = use(progFinish(PROGS.ground), VP, eye);
+    u1(p, 'uWt', full && RD.wat ? 1 : 0);
     let s = nearest(eye[0], eye[2], GN).s;
     drawRoad(s - 75, s + Q.view + 20);
     for (const c of cells)
@@ -6039,7 +6121,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         '#8e1410',
         P(0.08, 0, 1),
       );
-      rr(s * 0.8, 0.845, 0.1, 0.04, 0.01, '#d8d4cc', P(0.1));
+      rr(s * 0.8, 0.845, 0.13, 0.046, 0.01, '#d8d4cc', P(0.1, 1));
       rr(s * 0.7, 0.4, 0.16, 0.035, 0.01, '#8c1210', P(0.15, 0, 0.15));
     }
     rr(0, 0.27, 1.0, 0.11, 0.01, '#0b0c0e', P(0.8));
@@ -6058,7 +6140,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   /* ── Кузовная краска: лак, грязь, фонари ── */
   const FS_BODY =
     GL_LIGHT +
-    `in vec3 P,N,O,ON;in vec4 C,K;uniform sampler2D uT0,uT1;uniform float uMask,uMud,uClip;uniform vec3 uLE;uniform vec4 uReg[5];uniform vec4 uCarV;out vec4 o;
+    `in vec3 P,N,O,ON;in vec4 C,K;uniform sampler2D uT0,uT1;uniform float uMask,uMud,uClip;uniform vec4 uLE;uniform vec4 uReg[5];uniform vec4 uCarV;out vec4 o;
 void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
  vec3 V=normalize(uEye-P),n=normalize(N),a=abs(normalize(ON));vec2 q,dx,dy;vec4 r;vec3 X=dFdx(O),Y=dFdy(O);
  if(a.y>.62){r=uReg[2];q=O.zx;dx=X.zx;dy=Y.zx;}else if(a.z>a.x){if(ON.z<0.){r=uReg[3];q=vec2(-O.x,O.y);dx=vec2(-X.x,X.y);dy=vec2(-Y.x,Y.y);}else{r=uReg[4];q=O.xy;dx=X.xy;dy=Y.xy;}}
@@ -6074,7 +6156,7 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
  float coat=smoothstep(.6,.3,rough);vec3 c=lit(P,n,V,alb,max(rough,.30),.04,ao,.1,.0);
  vec3 fw=vec3(uRd.x,0.,uRd.y);c+=alb*(uLC*.00022*max(dot(n,normalize(fw-vec3(0,.35,0)))+.15,0.)+uSkyA*(1.1+1.3*n.y)+uLE.z*(.35+.65*max(dot(n,V),0.)))*ao;
  float fr=pow(1.-max(dot(n,V),0.),5.);c+=env(P,reflect(-V,n),max(rough,.05))*(.045+.955*fr)*coat*ao;
- c+=vec3(1.,.93,.82)*m.g*uLE.x*em*(.25+.75*max(dot(n,V),0.))+vec3(1.,.035,.012)*m.b*uLE.y*em;
+ c+=vec3(1.,.93,.82)*m.g*(O.z>0.?uLE.w:uLE.x)*em*(.25+.75*max(dot(n,V),0.))+vec3(1.,.035,.012)*m.b*uLE.y*em;
  o=vec4(uMask>.5?c:fog(c,P),uClip>.5?.6:1.);}`;
   const CARG = {};
   function buildCar(q) {
@@ -6335,7 +6417,7 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
   }
   const HOODM = M4.id(),
     HOODL = M4.mulN(M4.trs(0, 0.945, -0.92, 0.026, 0, 0), M4.trs(0, -0.933, 0.92));
-  const CARS = { mud: 0.15, head: 1, tail: 0.35, view: 0, fill: 0.1 };
+  const CARS = { mud: 0.15, head: 1, tail: 0.35, rev: 0, view: 0, fill: 0.1 };
   function drawCar(VP, eye) {
     const ck = CARS.view === 1;
     gl.enable(gl.CULL_FACE);
@@ -6346,7 +6428,7 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
     u1(p, 'uMask', 1);
     u1(p, 'uMud', CARS.mud);
     u1(p, 'uClip', ck ? 1 : 0);
-    u3(p, 'uLE', [CARS.head * 26, CARS.tail * 5, CARS.fill]);
+    u4(p, 'uLE', CARS.head * 26, CARS.tail * 5, CARS.fill, CARS.rev * 16);
     gl.uniform4fv(p.u.uReg, CARG.reg);
     drawM(CARG.body);
     gl.disable(gl.CULL_FACE);
@@ -6404,6 +6486,11 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
   const SW = { c: [-0.383, 0.878, -0.008], a: 33 * DEG, R: 0.159, r: 0.0172 };
   SW.M0 = M4.trs(...SW.c, -SW.a, 0, 0);
   SW.I0 = M4.rigidInv(M4.id(), SW.M0);
+  /* рычаг секвентальной коробки: p — ось качания на тоннеле, g — середина рукояти, a — её направление.
+   Рукоять того же диаметра, что обод, поэтому кисть переносится на неё целиком: h — где она держит обод, q — поворот хвата */
+  const LEV = { p: [-0.02, 0.45, -0.19], g: PX(1455, 765, -0.16), h: M4.pt(SW.M0, SW.R * cos(15 * DEG), SW.R * sin(15 * DEG), 0) };
+  LEV.a = vnorm(vsub(LEV.g, LEV.p));
+  LEV.q = qfrom(M4.dir(SW.M0, -sin(15 * DEG), cos(15 * DEG), 0), LEV.a);
   const PXW = (px, py, off = 0) => {
     const d = pxDir(px, py),
       n = [0, sin(SW.a), cos(SW.a)],
@@ -6762,7 +6849,7 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
       T(i + '', x, LUTS(up, x) - 18, 17, 700, 'center', '#cfd5e2');
     }
     T(rpm + '', 887, 226, 62);
-    T(gear, 778, 418, 232);
+    T(gear, 778, 418, 232, 700, 'center', gear === 'R' ? '#ffb02e' : '#eef1f8');
     T(kmh + '', 522, 373, 80);
     T('км/ч', 520, 424, 42, 600);
     T(delta, 1043, 394, 70, 700, 'center', delta[0] === '+' ? '#eef1f8' : '#7df08a');
@@ -7672,13 +7759,14 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
     bakeWin(w, caps, SW.M0);
     CK.wheel = w.gpu();
 
-    /* ── Перчатки: SDF из капсул, рисунок спроецирован с кадра ── */
-    const hand = (parts, uv, o, elbow) => {
+    /* ── Перчатки: SDF из капсул, рисунок спроецирован с кадра; у сжатой кисти вырезан обод, open — пальцы разжаты ── */
+    const hand = (parts, uv, o, open) => {
       const C = parts.map(([a, za, ra, b, zb, rb, k]) => [PX(a[0], a[1], za), PX(b[0], b[1], zb), ra, rb, k]),
         f = (x, y, z) => {
           let d = 1e9;
           for (const c of C) d = smin(d, sdCap(x, y, z, c[0], c[1], c[2], c[3]), c[4]);
           d += 0.0011 * noise2(x * 95 + z * 40, y * 90 - z * 55) + 0.0009 * noise2(x * 40 + 5, y * 42 + z * 60);
+          if (open) return d;
           return max(d, -(hypot(hypot(...M4.pt(SW.I0, x, y, z).slice(0, 2)) - SW.R, M4.pt(SW.I0, x, y, z)[2]) - SW.r * 0.98));
         };
       let bb = [9, 9, 9, -9, -9, -9];
@@ -7733,21 +7821,39 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
       CKU.gL,
       GLOVE.L,
     );
-    CK.hR = hand(
-      [
+    const palm = [
         [[1282, 1035], 0.072, 0.0265, [1256, 938], 0.03, 0.0275, 0.012],
         [[1256, 938], 0.03, 0.0285, [1206, 846], -0.022, 0.0315, 0.02],
         [[1204, 846], -0.022, 0.031, [1168, 776], -0.062, 0.019, 0.016],
         [[1214, 842], -0.026, 0.029, [1204, 768], -0.072, 0.02, 0.014],
         [[1226, 846], -0.026, 0.028, [1234, 790], -0.068, 0.02, 0.014],
         [[1238, 858], -0.02, 0.026, [1258, 826], -0.056, 0.0185, 0.014],
+        [[1214, 892], 0.012, 0.024, [1132, 862], -0.002, 0.0205, 0.022],
+      ],
+      tip = (a, za, ra, p, r, k = 0.008) => [a, za, ra, toPx(...p), p[2], r, k];
+    CK.hR = hand(
+      [
+        ...palm,
         [[1168, 776], -0.062, 0.0185, [1112, 776], -0.096, 0.015, 0.008],
         [[1204, 768], -0.072, 0.0185, [1140, 806], -0.11, 0.015, 0.008],
-        [[1214, 892], 0.012, 0.024, [1132, 862], -0.002, 0.0205, 0.022],
         [[1132, 862], -0.002, 0.0202, [1070, 790], -0.032, 0.016, 0.008],
       ],
       CKU.gR,
       GLOVE.R,
+    );
+    /* та же кисть с разжатыми пальцами — в пути между рулём и рычагом */
+    CK.hO = hand(
+      [
+        ...palm,
+        tip([1168, 776], -0.062, 0.0185, [-0.236, 0.914, -0.112], 0.0135),
+        tip([1204, 768], -0.072, 0.0185, [-0.211, 0.911, -0.124], 0.0138),
+        tip([1234, 790], -0.068, 0.0185, [-0.19, 0.902, -0.114], 0.0134),
+        tip([1258, 826], -0.056, 0.0175, [-0.18, 0.892, -0.093], 0.0125),
+        tip([1132, 862], -0.002, 0.0202, [-0.292, 0.928, -0.036], 0.0145),
+      ],
+      CKU.gR,
+      GLOVE.R,
+      1,
     );
     /* предплечья: локоть неподвижен, кисть следует за рулём */
     CK.arm = [
@@ -7768,6 +7874,31 @@ void main(){if(uClip>.5&&(O.z>-.79||O.y<.55))discard;
       );
       return { g: g.gpu(), A, B };
     });
+    /* рычаг коробки: стержень, красное кольцо задней передачи, рукоять под перчатку */
+    {
+      const g = new Mesh(),
+        at = t => vadd(LEV.g, vmul(LEV.a, t));
+      g.paint('#7d8188', MAT.alu).tube([LEV.p, at(-0.06)], 0.0082, 14);
+      g.paint('#a3a7ae', MAT.alu).tube([at(-0.094), at(-0.09), at(-0.078), at(-0.074)], t => (t < 0.1 || t > 0.9 ? 0.0105 : 0.0128), 18, { cap: 1 });
+      g.paint('#c62f35', [0.4, 0, 3, 0]).tube([at(-0.071), at(-0.069), at(-0.059), at(-0.057)], t => (t < 0.1 || t > 0.9 ? 0.0125 : 0.0145), 20, {
+        cap: 1,
+      });
+      g.paint('#1a1b1f', MAT.rubber).tube([-0.054, -0.05, -0.03, 0, 0.03, 0.043, 0.047].map(at), t => lerp(0.0148, 0.0172, sin(sat(t) * PI)), 20, {
+        cap: 1,
+      });
+      g.paint('#a3a7ae', MAT.alu).tube(
+        [0.047, 0.049, 0.055, 0.0585, 0.0605].map(at),
+        t => [0.0148, 0.0166, 0.0166, 0.0142, 0.0095][Math.round(t * 4)],
+        20,
+        { cap: 1 },
+      );
+      bakeWin(g, caps);
+      CK.lev = g.gpu();
+      /* локоть едет вперёд вместе с рукой, длина предплечья не меняется */
+      const { A, B } = CK.arm[1],
+        w = vadd(LEV.g, qrot(LEV.q, vsub(A, LEV.h)));
+      LEV.e = vadd(w, vmul(vnorm(vsub(PX(1650, 1390, 0.1), w)), vlen(vsub(A, B))));
+    }
     /* дворники: ось X вдоль щётки */
     {
       const g = new Mesh();
@@ -8294,6 +8425,21 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
   const SM = M4.id(),
     HM = M4.id(),
     AM = M4.id();
+  /* Правая кисть: на ободе, на рычаге или в пути между ними. Возвращает её матрицу, матрицу рычага и долю пути */
+  function rightHand(wa, Hc) {
+    const l = vlen(vsub(LEV.g, LEV.p)),
+      ql = qmul(qaxis(1, 0, 0, SH.z / l), qaxis(0, 0, 1, -SH.x / l)),
+      neg = v => M4.trs(-v[0], -v[1], -v[2]),
+      K = SH.k,
+      k = smooth(0.06, 0.8, K),
+      a = M4.pt(Hc, ...LEV.h),
+      b = vadd(LEV.p, qrot(ql, vsub(LEV.g, LEV.p))),
+      /* с обода кисть уходит на себя, на рычаг опускается сверху: пальцы ничего не протыкают */
+      up = 0.07 * smooth(0.1, 0.5, K) * smooth(1, 0.72, K),
+      p = vadd(vmix(a, b, k), [LEV.a[0] * up, LEV.a[1] * up, LEV.a[2] * up + 0.045 * smooth(0, 0.25, K) * smooth(0.85, 0.45, K)]),
+      q = qmix(qaxis(...M4.dir(SW.M0, 0, 0, 1), wa), qmul(ql, LEV.q), k);
+    return [M4.mulN(M4.qp(M4.id(), q, p), neg(LEV.h)), M4.mulN(M4.qp(M4.id(), ql, LEV.p), neg(LEV.p)), k];
+  }
   function drawCockpit(VP, eye) {
     if (CARS.view !== 1) return;
     const L = RD.lampOn,
@@ -8338,25 +8484,25 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     M4.mul(SM, RD.carM, M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, -CKS.wheel)));
     um(p, 'uM', SM);
     drawM(CK.wheel);
-    /* руки идут за рулём, а на больших углах скользят по ободу и не закрывают дорогу */
-    const Hc = M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, -0.74 * Math.tanh(CKS.wheel / 0.74)), SW.I0);
-    M4.mul(HM, RD.carM, Hc);
-    um(p, 'uM', HM);
+    /* руки идут за рулём, а на больших углах скользят по ободу и не закрывают дорогу; правая ещё и переключает передачи */
+    const wa = -0.74 * Math.tanh(CKS.wheel / 0.74),
+      Hc = M4.mulN(SW.M0, M4.trs(0, 0, 0, 0, 0, wa), SW.I0),
+      [Hr, Lm, k1] = rightHand(wa, Hc);
+    um(p, 'uM', M4.mul(HM, RD.carM, Lm));
+    drawM(CK.lev);
+    um(p, 'uM', M4.mul(HM, RD.carM, Hc));
     drawM(CK.hL);
-    drawM(CK.hR);
-    for (const a of CK.arm) {
-      const w = M4.pt(Hc, ...a.A),
+    um(p, 'uM', M4.mul(HM, RD.carM, Hr));
+    drawM(SH.k > 0.12 && SH.k < 0.9 ? CK.hO : CK.hR);
+    CK.arm.forEach((a, i) => {
+      const w = M4.pt(i ? Hr : Hc, ...a.A),
+        b = i ? vmix(a.B, LEV.e, k1) : a.B,
         u = vsub(a.A, a.B),
-        v = vsub(w, a.B),
-        c = vcross(u, v),
-        lu = vlen(u),
-        lv = vlen(v),
-        q = qnorm([c[0], c[1], c[2], lu * lv + vdot(u, v)]),
-        R = M4.qp(M4.id(), q, [0, 0, 0]),
-        k = lv / lu;
-      um(p, 'uM', M4.mul(AM, RD.carM, M4.mulN(M4.trs(...a.B), R, M4.trs(0, 0, 0, 0, 0, 0, k), M4.trs(-a.B[0], -a.B[1], -a.B[2]))));
+        v = vsub(w, b),
+        R = M4.qp(M4.id(), qfrom(u, v), b);
+      um(p, 'uM', M4.mul(AM, RD.carM, M4.mulN(R, M4.trs(0, 0, 0, 0, 0, 0, vlen(v) / vlen(u)), M4.trs(-a.B[0], -a.B[1], -a.B[2]))));
       drawM(a.g);
-    }
+    });
     p = progFinish(PROGS.scr);
     gl.useProgram(p.h);
     um(p, 'uVP', VP);
@@ -8459,7 +8605,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     boost: 0,
     shiftT: 0,
     shiftWait: 0,
+    sel: 0 /* куда рука ведёт рычаг: −1 — задняя, 1 — первая, 0 — рычаг на месте */,
+    selT: 0,
     revT: 0,
+    brk: 0,
     cut: 0,
     steer: 0,
     beta: 0,
@@ -8484,6 +8633,9 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
   };
   /* события для звука и эффектов: читаются и очищаются раз в кадр */
   const EV = [];
+  /* Правая рука и рычаг. k — путь кисти от обода (0) к рычагу (1), hold — сколько ещё держать рычаг, с.
+   q — ход в очереди: 1 — на себя, −1 — от себя; r — рычаг в прорези задней; z и x — отклонение рукояти назад и вправо, м */
+  const SH = { k: 0, hold: 0, q: 0, d: 0, t: 9, r: 0, z: 0, x: 0, rpm: 0, dr: 0, n: 0 };
   const ASSIST = { level: 1 }; /* 0 — без помощи, 1 — лёгкая, 2 — полная */
   const curve = (T, x) => {
     if (x <= T[0][0]) return T[0][1];
@@ -8594,13 +8746,14 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     C.wheelRpm = wr;
     /* помощь: мягко снимает газ при сильной пробуксовке */
     if (as) {
-      const k = max(W[0].kap, W[1].kap, W[2].kap, W[3].kap),
-        t = sat((k - (as > 1 ? 0.3 : 0.65)) * 1.6) * (as > 1 ? 0.75 : 0.5) * sat(spd / 6);
+      const e = C.gear < 0 ? -1 : 1,
+        k = max(W[0].kap * e, W[1].kap * e, W[2].kap * e, W[3].kap * e),
+        t = sat((k - (as > 1 ? 0.3 : 0.65)) * 1.6) * (as > 1 ? 0.75 : 0.5) * sat(spd / (e < 0 ? 2 : 6));
       C.tc = damp(C.tc, t, 12, h);
       gas *= 1 - C.tc;
     }
     C.thr = damp(C.thr, gas, 22, h);
-    const slipC = lerp(1500, 4700, C.thr),
+    const slipC = lerp(1500, C.gear < 0 ? 3100 : 4700, C.thr),
       locked = wr > slipC || (C.gear > 1 && wr > 1500);
     let target = max(1450, locked ? wr : max(wr, slipC));
     if (C.hold) target = 1400 + 4000 * C.thr;
@@ -8611,12 +8764,14 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     C.shiftT -= h;
     C.shiftWait -= h;
     let Te = 0;
-    const on = C.shiftT <= 0 && C.cut <= 0 && !C.hold;
-    if (on) Te = curve(P.tq, max(C.rpm, 2200)) * (0.42 + 0.58 * C.boost) * C.thr;
-    if (C.shiftT <= 0 && !C.hold) Te -= (1 - C.thr) * (18 + 0.0105 * C.rpm) * sat(wr / 1800);
-    C.load = Te / 430;
-    if (C.gear < 0) Te = on ? 300 * C.thr * sat(1.6 - abs(vf) / 6) : 0;
-    let Td = Te * G * (C.gear < 0 ? 1 : 0.93);
+    const meshed = C.shiftT <= 0 && !C.hold && !C.sel;
+    /* задняя короткая: тянет сразу, но быстрее 40 км/ч не едет */
+    if (meshed && C.cut <= 0)
+      Te = C.gear < 0 ? 235 * C.thr * sat((11.4 - abs(vf)) / 4) : curve(P.tq, max(C.rpm, 2200)) * (0.42 + 0.58 * C.boost) * C.thr;
+    /* торможение мотором всегда против вращения колёс */
+    if (meshed) Te -= (1 - C.thr) * (18 + 0.0105 * C.rpm) * sat(wr / 1800) * clamp((omD * G) / 40, -1, 1);
+    C.load = Te / (C.gear < 0 ? 260 : 430);
+    let Td = Te * G * 0.93;
     const open = inp.hand > 0.3;
     const cen = open ? 0 : clamp((omR - omF) * 110, -700, 700),
       TF = open ? Td * 0.44 : Td * 0.44 + cen,
@@ -8624,7 +8779,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       le = clamp((W[1].om - W[0].om) * 95, -480, 480),
       re = clamp((W[3].om - W[2].om) * 120, -650, 650),
       DT = [TF / 2 + le, TF / 2 - le, TRr / 2 + re, TRr / 2 - re],
-      Ie = P.iw + (C.shiftT > 0 || C.hold ? 0 : P.ie * G * G * 0.25);
+      Ie = P.iw + (meshed ? P.ie * G * G * 0.25 : 0);
 
     /* ── контакт колёс с землёй ── */
     for (const w of W) {
@@ -8733,7 +8888,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       let Fx = q * a,
         Fy = q * b;
       /* вращение колеса: неявный шаг, устойчив на малой скорости */
-      let Tb = (f ? P.brF : P.brR) * brake * (as ? 1 - (as > 1 ? 0.8 : 0.55) * sat((-kap - 0.28) * 5) * sat((spd - 3) / 4) : 1);
+      let Tb = (f ? P.brF : P.brR) * brake * (as ? 1 - (as > 1 ? 0.8 : 0.55) * sat(((vl < 0 ? kap : -kap) - 0.28) * 5) * sat((spd - 3) / 4) : 1);
       if (!f && inp.hand > 0.02) Tb = max(Tb, P.hand * inp.hand);
       if (C.hold) Tb = 4000;
       Tb += w.rr * N * WR;
@@ -8852,6 +9007,105 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     q[3] *= l;
   }
 
+  /* ── Задний ход: направление выбирают педали ──
+   Остановились, а тормоз всё ещё зажат — водитель включает заднюю, и педаль тормоза становится газом назад.
+   На задней газ сначала останавливает машину, потом включается первая. Пока рука ведёт рычаг, тяги нет.
+   revHold есть только у живого игрока: на финише и в показе трассы машина просто стоит на тормозе. */
+  const SEL = { back: 0.22, fwd: 0.16 };
+  function selector(dt, inp) {
+    const C = CAR,
+      b = inp.revHold,
+      g = inp.gas,
+      v = hypot(C.v[0], C.v[2]);
+    if (C.hold) {
+      C.sel = C.selT = C.revT = 0;
+      return;
+    }
+    if (C.sel) {
+      C.selT -= dt;
+      if (C.selT > 0) return;
+      C.gear = C.sel;
+      C.sel = C.revT = 0;
+      C.shiftT = 0.03;
+      C.shiftWait = 0.4;
+      EV.push([C.gear < 0 ? 'rev' : 'fwd', 0, 0]);
+      return;
+    }
+    let to = 0,
+      wait = 0;
+    if (C.gear > 0) {
+      /* слабый тормоз может не удержать машину на подъёме: медленный откат назад — тоже повод включить заднюю */
+      const back = C.vx < 0 && C.vx > -2.5;
+      if (b > 0.04 && g < 0.05 && inp.hand < 0.3 && (v < 0.6 || back)) ((to = -1), (wait = v < 0.6 ? 0.12 : 0.5));
+    } else if (v < 0.7) {
+      if (g > 0.05) ((to = 1), (wait = 0.04));
+      else if (b < 0.04) ((to = 1), (wait = 0.7));
+    }
+    C.revT = to ? C.revT + dt : 0;
+    if (to && C.revT > wait) {
+      C.sel = to;
+      C.selT = to < 0 ? SEL.back : SEL.fwd;
+      EV.push(['sel', to, 0]);
+    }
+  }
+  /* что делают педали на выбранной передаче */
+  function pedals(inp) {
+    const C = CAR,
+      g = inp.gas,
+      b = inp.revHold;
+    if (C.sel) return { ...inp, gas: 0, brake: max(inp.brake, 0.4) };
+    if (C.gear > 0) return inp;
+    return g > 0.05 ? { ...inp, gas: 0, brake: g } : { ...inp, gas: b, brake: b > 0 ? 0 : inp.brake };
+  }
+
+  /* ── Рука на рычаге ──
+   Физика переключает мгновенно, а водитель тянется к рычагу заранее: по оборотам видно, что сейчас будет
+   переключение, по педалям и скорости — что понадобится задняя. На себя — вверх, от себя — вниз. */
+  function shifter(dt, inp) {
+    const C = CAR,
+      v = hypot(C.v[0], C.v[2]),
+      S = SH;
+    for (const [e] of EV) if (e === 'up' || e === 'down' || e === 'fwd') S.q = e === 'down' ? -1 : 1;
+    /* на отсчёте водитель включает первую */
+    if (C.hold && GAME.state === 'count' && GAME.cd <= 1.6 && GAME.cd + dt > 1.6) S.q = 1;
+    S.dr = damp(S.dr, (C.rpm - S.rpm) / max(dt, 0.001), 14, dt);
+    S.rpm = C.rpm;
+    /* сколько секунд осталось до переключения — те же пороги, что в коробке */
+    let soon = 9;
+    if (C.gear > 0 && !C.hold && !C.sel) {
+      const b = C.brk > 0.15,
+        G = PHC.gears;
+      if (C.gear < 5 && S.dr > 400 && C.thr > 0.3) soon = (lerp(5600, 7150, sat(C.thr * 1.1)) - C.rpm) / S.dr;
+      if (C.gear > 1 && S.dr < -400) {
+        const k = G[C.gear - 1] / G[C.gear];
+        soon = max(C.rpm - (b ? 5600 : lerp(3000, 4600, C.thr)), C.rpm - (b ? 6500 : lerp(3900, 5900, C.thr)) / k) / -S.dr;
+      }
+      soon = max(soon, C.shiftWait);
+    }
+    const turn = v < 2.6 && !C.hold && (C.gear > 0 ? inp.revHold > 0.04 && inp.gas < 0.05 && inp.hand < 0.3 : inp.gas > 0.05 || inp.revHold < 0.04);
+    /* между частыми переключениями на прямой рука остаётся на рычаге */
+    const stay = S.k > 0.5 && soon < 0.8 && abs(CKS.wheel) < 0.8;
+    if (C.sel || S.q || turn || soon < 0.2) S.hold = max(S.hold, 0.32);
+    else if (stay) S.hold = max(S.hold, 0.05);
+    S.hold -= dt;
+    S.k = clamp(S.k + (S.hold > 0 ? dt / (S.q ? 0.11 : 0.17) : -dt / 0.24), 0, 1);
+    const on = S.k > 0.97,
+      back = C.sel ? C.sel < 0 : C.gear < 0;
+    if (S.q && on && S.t > 0.13) {
+      S.d = S.q;
+      S.q = S.t = 0;
+      if (C.hold) EV.push(['sel', 1, 0]);
+    }
+    S.t += dt;
+    if (on || !C.sel) S.r = clamp(S.r + (back ? dt / 0.14 : -dt / 0.1), 0, 1);
+    /* рычаг дрожит вместе с мотором и на кочках */
+    S.n += dt;
+    const j = 0.0009 * sat(C.rpm / 6500) + 0.0016 * sat(v / 30),
+      r = smooth(0.25, 1, S.r);
+    S.z = S.d * 0.05 * smooth(0, 0.05, S.t) * smooth(0.18, 0.09, S.t) - 0.07 * r + j * noise2(S.n * 47, 3);
+    S.x = 0.03 * smooth(0, 0.45, S.r) + j * noise2(S.n * 41, 8);
+  }
+
   /* ── коробка-автомат по-раллийному ── */
   function gearbox(h, inp, spd) {
     const C = CAR,
@@ -8860,14 +9114,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       C.gear = 1;
       return;
     }
-    if (C.gear < 0) {
-      if (inp.gas > 0.1 || (C.vx > -0.4 && inp.brake < 0.1 && inp.revHold <= 0)) {
-        C.gear = 1;
-        C.shiftT = 0.1;
-      }
-      return;
-    }
-    if (C.shiftT > 0 || C.shiftWait > 0) return;
+    if (C.gear < 0 || C.sel || C.shiftT > 0 || C.shiftWait > 0) return;
     const g = w => ((w / WR) * 60) / TAU,
       v = abs(C.vx),
       up = lerp(5600, 7150, sat(C.thr * 1.1)),
@@ -9096,6 +9343,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     C.hit = 0;
     C.flip = 0;
     C.shiftT = 0;
+    C.sel = C.selT = C.revT = C.brk = 0;
+    Object.assign(SH, { k: 0, hold: 0, q: 0, t: 9, r: 0, z: 0, x: 0, rpm: 1500, dr: 0 });
+    C.vx = keep;
+    C.vy = 0;
     C.beta = 0;
     C.tc = 0;
     C.air = 0;
@@ -9116,15 +9367,9 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     const C = CAR,
       n = clamp(ceil(dt * 240 - 1e-6), 1, 16),
       h = dt / n;
-    if (inp.brake > 0.25 && C.vx < 0.6 && C.gear > 0 && !C.hold && inp.gas < 0.05) {
-      C.revT += dt;
-      if (C.revT > 0.35) {
-        C.gear = -1;
-        C.revT = 0;
-      }
-    } else C.revT = 0;
-    let I = inp;
-    if (C.gear < 0) I = { ...inp, gas: inp.brake, brake: inp.gas > 0.05 ? inp.gas : 0, revHold: inp.brake };
+    selector(dt, inp);
+    const I = pedals(inp);
+    C.brk = I.brake;
     gatherNearby();
     for (let i = 0; i < n; i++) physStep(h, I);
     if (NEARPR.length) breakProps();
@@ -9158,6 +9403,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     const p = lerpArr(TR.psi, C.s);
     RD.road = [sin(p), -cos(p)];
     RD.wake = min(1, C.kmh / 50);
+    /* вода за колёсами: взбивается сразу, успокаивается пару секунд */
+    const wt = max(...C.W.map(w => (w.on ? w.wet : 0))) * sat(C.kmh / 12);
+    RD.churn = damp(RD.churn, wt, wt > RD.churn ? 9 : 0.9, dt);
+    RD.churnL = damp(RD.churnL, 3.5 + C.kmh * 0.35, 2, dt);
     RD.carS = sat(1.4 - (o[1] - RD.gy) * 1.6);
     for (let i = 0; i < 4; i++) {
       const w = C.W[i],
@@ -9227,7 +9476,9 @@ void main(){float z=texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.,zs=2.*uNF.x*uNF.y/(
  if(zs<vz)discard;
  if(ty<.5||ty==3.){float n=texture(uNz,q*.17+k.z*7.).r*.65+texture(uNz,q*.42+k.z*3.+k.w*.1).g*.35,a=smoothstep(1.,.15,r+(n-.5)*1.1)*k.x*smoothstep(0.,1.,(zs-vz)*1.1)*smoothstep(.35,2.4,vz);vec3 c=ty<.5?vec3(.62,.50,.385):vec3(.62,.62,.62);o=vec4(c*L*a,a);return;}
  if(ty==4.){float a=smoothstep(1.,.2,r)*k.x;o=vec4(vec3(9.,3.6,.9)*a,0.);return;}
- float n=texture(uNz,q*.12+k.z*9.).g;if(ty==2.){float a=smoothstep(1.,.35,r+(n-.5)*.5)*k.x;o=vec4((vec3(.72,.74,.76)*L*1.5+.01)*a,a);return;}
+ /* вода: каждый лоскут — россыпь капель */
+ if(ty==2.){float a=smoothstep(.02,.20,texture(uNz,q*.15+k.z*9.).a-.47-.32*r*r)*k.x;o=vec4((vec3(.72,.74,.76)*L*1.7+.012)*a,a);return;}
+ float n=texture(uNz,q*.12+k.z*9.).g;
  float a=smoothstep(.95,.70,r+(n-.5)*.9)*k.x;vec3 c=ty==1.?vec3(.19,.145,.105):vec3(.17,.19,.06);o=vec4(c*L*1.6*(.7+n*.6)*a,a);}`;
   /* взвесь: точки живут в ящике вокруг камеры и считаются прямо в шейдере */
   const VS_MOTE =
@@ -9295,7 +9546,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         sl = min(w.slv, 22),
         dry = 1 - w.wet,
         side = i & 1 ? 1 : -1,
-        rate = (max(0, v - 5) * 0.42 + sl * 2.3) * dry * (1 - 0.55 * w.off) * L * (i < 2 ? 0.5 : 1),
+        /* назад машина въезжает в собственную пыль — её меньше, чтобы не закрывала обзор */
+        rate = (max(0, v - 5) * 0.42 + sl * 2.3) * dry * (1 - 0.55 * w.off) * L * (i < 2 ? 0.5 : 1) * (C.gear < 0 ? 0.35 : 1),
         px = w.px,
         py = w.py + 0.06,
         pz = w.pz;
@@ -9337,23 +9589,25 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         );
       }
       if (w.wet > 0.25 && v > 4) {
-        const n = min(9, v * 0.28 * L) * w.wet * dt * 60 * 0.5;
+        /* веер капель в стороны и немного водяной пыли */
+        const n = min(7, v * 0.24 * L) * w.wet * dt * 60 * 0.5;
         for (let k = 0; k < n; k++) {
           const u = v * 0.16 * (0.5 + rnd0()),
-            o = v * 0.15 * (0.4 + rnd0()) * side;
+            o = v * 0.15 * (0.4 + rnd0()) * side,
+            mist = rnd0() < 0.22;
           emit(
-            rnd0() < 0.72 ? FXT.WATER : FXT.MIST,
+            mist ? FXT.MIST : FXT.WATER,
             px + rs(0.2),
             py,
             pz + rs(0.2),
             C.v[0] * 0.62 + R[0] * o + rs(1.2),
             u + 0.8,
             C.v[2] * 0.62 + R[2] * o + rs(1.2),
-            rnd0() < 0.72 ? 0.012 + rnd0() * 0.03 : 0.25 + rnd0() * 0.3,
-            rnd0() < 0.72 ? 0.02 : 1.5,
+            mist ? 0.2 + rnd0() * 0.25 : 0.06 + rnd0() * 0.12,
+            mist ? 1.4 : 0.38,
             0.5 + rnd0() * 0.5,
-            0.75,
-            { st: 0.022, g: 1, dr: 0.7 },
+            mist ? 0.3 : 0.85,
+            { st: mist ? 0 : 0.012, g: 1, dr: 0.7 },
           );
         }
         if (i < 2) FX.wetT += w.wet * v * dt;
@@ -9619,19 +9873,21 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (vlen(FX.vel) > 90) FX.vel = [0, 0, 0];
     V.init = false;
   }
-  /* огни: стоп-сигналы освещают дорогу и пыль сзади, мачты у старта и финиша */
+  /* огни: стоп-сигналы и белые фонари заднего хода освещают дорогу и пыль сзади, мачты у старта и финиша */
   function lightsUpdate(dt, brake) {
     CARS.tail = damp(CARS.tail, brake > 0.04 ? 1 : 0.32, 18, dt);
+    CARS.rev = damp(CARS.rev, CAR.gear < 0 ? 1 : 0, 16, dt);
     const m = RD.carM,
       t = M4.pt(m, 0, 0.74, 2.06);
     RD.ptP[0] = t[0];
     RD.ptP[1] = t[1];
     RD.ptP[2] = t[2];
     RD.back = M4.dir(m, 0, 0, 1);
-    const k = 1.35 * CARS.tail;
-    RD.ptC[0] = k;
-    RD.ptC[1] = k * 0.045;
-    RD.ptC[2] = k * 0.02;
+    const k = 1.35 * CARS.tail,
+      w = 7 * CARS.rev;
+    RD.ptC[0] = k + w;
+    RD.ptC[1] = k * 0.045 + w * 0.93;
+    RD.ptC[2] = k * 0.02 + w * 0.8;
     let b = null,
       bd = 1e9;
     for (const L of WORLD.lamps) {
@@ -10202,6 +10458,15 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         d[i] = r.s(0.7) * exp(-t * 130) + sin(TAU * 240 * t) * 0.6 * exp(-t * 70) + (t > 0.03 ? r.s(0.5) * exp(-(t - 0.03) * 160) : 0);
       }
     });
+    /* рычаг встаёт на место: удар кулачков, следом — корпус коробки */
+    one('clunk', 0.32, (d, n, sr) => {
+      for (let i = 0; i < n; i++) {
+        const t = i / sr,
+          q = t - 0.055;
+        d[i] = r.s(0.8) * exp(-t * 170) + sin(TAU * 340 * t) * 0.4 * exp(-t * 42);
+        if (q > 0) d[i] += sin(TAU * 98 * q) * 0.95 * exp(-q * 24) + sin(TAU * 610 * q) * 0.28 * exp(-q * 55) + r.s(0.8) * exp(-q * 140);
+      }
+    });
     AU.B = { eng, grit, nz };
   }
   function audioInit() {
@@ -10418,10 +10683,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     set(AU.tuF.frequency, 3200 + 4600 * b, 0.05);
     set(AU.ts.o.frequency, 2300 + 5200 * b, 0.05);
     set(AU.ts.v.gain, b * b * (inside ? 0.013 : 0.008), 0.06);
-    const gw = ((C.wheelRpm / max(1, abs(PHC.gears[max(1, C.gear)]))) * 4.1 * 17) / 60;
+    /* вой прямозубых шестерён; задняя передача короткая и воет громче всех */
+    const back = C.gear < 0,
+      gw = back ? (C.wheelRpm * 17) / 60 : ((C.wheelRpm / PHC.gears[C.gear]) * 4.1 * 17) / 60;
     set(AU.gw.o.frequency, max(40, gw), 0.02);
-    set(AU.gwF.frequency, max(300, gw * 1.6), 0.02);
-    set(AU.gw.v.gain, sat(v / 14) * (0.35 + 0.65 * abs(AU.ld - 0.3)) * (inside ? 0.034 : 0.01), 0.05);
+    set(AU.gwF.frequency, max(300, gw * (back ? 1.15 : 1.6)), 0.02);
+    set(
+      AU.gw.v.gain,
+      back ? sat(v / 2.5) * (0.5 + 0.5 * C.thr) * (inside ? 0.1 : 0.045) : sat(v / 14) * (0.35 + 0.65 * abs(AU.ld - 0.3)) * (inside ? 0.034 : 0.01),
+      0.05,
+    );
     set(AU.wa.v.gain, wet * sat(v / 14) * 0.5, 0.04);
     const wp = inside && GLS.t >= 0 ? abs(sin(GLS.t * PI * 2)) : 0;
     set(AU.wm.v.gain, wp * 0.16, 0.03);
@@ -10451,6 +10722,12 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         sfx('shift', 0.6, 0.9);
         if (rnd0() < 0.6) sfx('pop', 0.34, 1.1);
         vibrate(8);
+      } else if (k === 'sel') {
+        sfx('shift', 0.4, 1.25);
+      } else if (k === 'rev' || k === 'fwd') {
+        sfx('clunk', 0.9, k === 'rev' ? 0.92 : 1.1);
+        vibrate(k === 'rev' ? [14, 40, 24] : 14);
+        VIEW.sh = max(VIEW.sh, 0.2);
       } else if (k === 'bump') {
         sfx('thump', sat(a / 4) * 0.9, 0.9 + rnd0() * 0.3);
         vibrate(10);
@@ -10700,9 +10977,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     UI.dataset.view = SET.view;
     $('howto').textContent = TOUCH
       ? steerMode() === 'tilt'
-        ? 'Держите телефон горизонтально и наклоняйте его, как руль. Справа газ, слева тормоз и ручник: чем выше палец на педали, тем сильнее нажатие.'
-        : 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец на педали, тем сильнее нажатие.'
-      : 'Стрелки или WASD — руль, газ и тормоз. Пробел — ручник, C — вид, R — вернуться на трассу, Esc — пауза. Геймпад работает сразу.';
+        ? 'Держите телефон горизонтально и наклоняйте его, как руль. Справа газ, слева тормоз и ручник: чем выше палец на педали, тем сильнее нажатие. Остановились и держите тормоз — машина поедет назад.'
+        : 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец на педали, тем сильнее нажатие. Остановились и держите тормоз — машина поедет назад.'
+      : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, Esc — пауза. Геймпад работает сразу.';
   }
   function onTilt() {
     syncUi();
@@ -10970,11 +11247,11 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       I = { steer: C.kmh > 5 ? a.steer : 0, gas: 0, brake: C.kmh > 3 ? 0.42 : 0.2, hand: C.kmh < 4 ? 1 : 0, revHold: 0 };
     }
     physFrame(dt, I);
-    C.lastBrake = I.brake;
+    shifter(dt, I);
     carToRender(dt);
     VIEW.mode = G.state === 'menu' || G.state === 'fin' ? 2 : SET.view;
     camUpdate(dt, RD.w / RD.h);
-    lightsUpdate(dt, C.gear < 0 ? 0 : I.brake);
+    lightsUpdate(dt, C.brk);
     fxCar(dt);
     playEvents();
     CKS.wheel = 1.95 * Math.tanh((C.steer * 6) / 1.95);
@@ -11007,7 +11284,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       $('delta').textContent = '';
     }
     /* застрял, улетел или перевернулся */
-    G.stuck = C.kmh < 4 && I.gas > 0.3 ? G.stuck + dt : C.kmh > 9 ? 0 : G.stuck;
+    G.stuck = C.kmh < 4 && !C.sel && (C.gear < 0 ? I.revHold : I.gas) > 0.3 ? G.stuck + dt : C.kmh > 9 ? 0 : G.stuck;
     const far = C.near.ad > TR.hw[C.near.i] + 7;
     G.off = far ? G.off + dt : 0;
     const need = G.stuck > 1.6 || G.off > 1.2 || C.flip > 0.8;
@@ -11079,6 +11356,13 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         GC.drawImage(DSP.g.canvas, 0, 0);
       }
     }
+    /* на задней передаче педаль тормоза работает газом назад: подпись и цвет меняются вместе с ней */
+    const rev = C.gear < 0 || C.sel < 0;
+    if (TOUCH && G.rev !== rev) {
+      G.rev = rev;
+      $('brake').classList.toggle('rev', rev);
+      $('brake').lastElementChild.textContent = rev ? 'Назад' : 'Тормоз';
+    }
     if (TOUCH)
       for (const [id, v] of [
         ['gas', PAD.gas],
@@ -11100,7 +11384,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       G = GAME;
     drawDisplay(
       Math.round(C.rpm / 20) * 20,
-      C.gear < 0 ? 'R' : C.hold && C.thr < 0.05 ? 'N' : C.gear + '',
+      C.sel || (C.hold && (G.state !== 'count' || G.cd > 1.5)) ? 'N' : C.gear < 0 ? 'R' : C.gear + '',
       Math.round(C.kmh),
       G.state === 'race' ? sgn(G.delta).replace('−', '-') : '+0.0',
       C.rpm > 6900 ? 'ПЕРЕД.' : '',
@@ -11491,6 +11775,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     drawCar,
     CK,
     CKS,
+    SH,
+    LEV,
     GLS,
     drawCockpit,
     drawGlass,
