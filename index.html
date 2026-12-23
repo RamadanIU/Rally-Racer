@@ -14822,8 +14822,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   19. ЗВУК: мотор, ветер, камни, турбина и дворники считаются при запуске; гравий, вода, коробка и удары
-   собираются из настоящих записей (CC0; лежат сжатыми в странице перед кодом, авторы — в README)
+   19. ЗВУК: мотор, ветер, камни и турбина считаются при запуске, погода, лес и дворники — уже в игре, по кусочку
+   за кадр; гравий, вода, коробка и удары собираются из настоящих записей (CC0; лежат сжатыми в странице перед
+   кодом, авторы — в README)
    ═══════════════════════════════════════════════════════════════════════════ */
   /* резонатор второго порядка по кольцевому буферу: петля остаётся бесшовной */
   function reson(x, sr, f, q, g, out) {
@@ -16711,6 +16712,15 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         yield;
       }
     }
+    /* набор из n похожих звуков, по три за раз */
+    function* few(n, f) {
+      const o = [];
+      for (let i = 0; i < n; i++) {
+        o.push(f((i + 0.5) / n, i));
+        if (i % 3 === 2) yield;
+      }
+      return o;
+    }
     /* фильтр по кольцу, блоками */
     function* pass(d, [b0, b1, b2, a1, a2]) {
       let x1 = 0,
@@ -16746,13 +16756,16 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     /* россыпь по кольцу: n звуков из набора K ложатся в пару каналов на случайные места. Сила — по степенному закону pw:
      много слабых, мало крупных; q — тон, w — разброс по сторонам, k — во сколько раз частота набора выше частоты кольца */
     function* strew([A, Z], K, n, r, { g = 1, pw = 3, lo = 0.05, q = [0.8, 1.25], w = 0.8, k = 1 } = {}) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0, done = 0; i < n; i++) {
         const b = K[r.i(K.length)],
           v = r.r(q[0], q[1]) * k,
           x = r.s(w),
           a = g * max(lo, pow(r(), pw));
         ringTo(A, Z, b, (r() * A.length) | 0, v, a * sqrt(1 - x), a * sqrt(1 + x));
-        if (i % 50 === 49) yield;
+        if ((done += b.length / v) > 6e4) {
+          done = 0;
+          yield;
+        }
       }
     }
     /* живая громкость петли: W — [сколько волн в секунду, размах] */
@@ -16818,16 +16831,26 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       AU.loops[k] = o;
     }
     /* привести пару каналов к одной громкости */
-    const even = (A, rms) => level(A[0], { rms }, A[1]);
+    function* even(A, rms) {
+      let e = 1e-9;
+      for (const d of A)
+        yield* part(d.length, (i, b) => {
+          for (; i < b; i++) e += d[i] * d[i];
+        });
+      const g = rms / sqrt(e / (2 * A[0].length));
+      for (const d of A)
+        yield* part(d.length, (i, b) => {
+          for (; i < b; i++) d[i] *= g;
+        });
+    }
     /* шум на два уха: полосы K по очереди */
     function* airy(sec, sr, seed, K) {
-      const L = hiss((sec * sr) | 0, seed),
-        R = other(L);
-      for (const d of [L, R])
-        for (const [t, f, q, db] of K) {
-          yield* pass(d, bq(t, f, q, db, sr));
-        }
-      return [L, R];
+      const A = pairOf(sec, sr);
+      for (const d of A) {
+        yield* part(d.length, (a, b) => d.set(hiss(b - a, (seed += 7919)), a));
+        for (const [t, f, q, db] of K) yield* pass(d, bq(t, f, q, db, sr));
+      }
+      return A;
     }
     const soon = k => () => (ENV.rn > 0 ? 4 : (WX[ENV.wx] || 0).rn ? 2 : 0) * k + 0.1 * k;
 
@@ -16835,7 +16858,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     plan(soon(1), function* () {
       const r = RNG(1901),
         sr = 24000,
-        K = many(18, u => {
+        K = yield* few(18, u => {
           const d = new Float32Array((0.12 * sr) | 0),
             M = tin(r, 7, lerp(560, 165, u) * r.r(0.85, 1.2), lerp(4400, 2600, u), lerp(0.04, 0.1, u), lerp(0.00006, 0.0003, u));
           modal(d, 0.0003, M, lerp(0.0002, 0.0009, u), 1, sr);
@@ -16852,8 +16875,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       yield;
       /* ливень: удары сливаются в рокот, листы крыши гудят низом */
       const B = pairOf(4.7, sr),
-        W = hiss(B[0].length, 1907),
-        V = other(W);
+        [W, V] = yield* airy(4.7, sr, 1907, []);
       for (const [f, q, g] of [
         [64, 1.1, 1],
         [112, 1.3, 1.1],
@@ -16864,11 +16886,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         [2500, 0.6, 0.17],
       ])
         for (const [i, x] of [W, V].entries()) {
-          const y = Float32Array.from(x);
+          const y = x.slice();
           yield* pass(y, bq('bp', f * (i ? 1.05 : 0.96), q, 0, sr));
           addTo(B[i], y, 0, g * sqrt((q * 900) / f));
         }
-      level(B[0], { rms: 0.1 }, B[1]);
+      yield* even(B, 0.1);
       for (const d of B)
         yield* sway(d, sr, r, [
           [38, 0.42],
@@ -16883,7 +16905,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     plan(soon(0.9), function* () {
       const r = RNG(1913),
         sr = 32000,
-        K = many(14, u => {
+        K = yield* few(14, u => {
           const d = new Float32Array((0.05 * sr) | 0);
           modal(d, 0.0002, tin(r, 6, lerp(1900, 900, u) * r.r(0.85, 1.15), 7600, lerp(0.013, 0.03, u), 0.00002), 0.00008, 1, sr);
           modal(d, 0.0002, [[r.r(190, 330), 0.035, lerp(0.25, 0.8, u)]], 0.0012, 1, sr);
@@ -16912,7 +16934,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           ['lp', 620, 0.5, 0],
           ['hp', 130, 0.6, 0],
         ]),
-        T = many(12, u => {
+        T = yield* few(12, u => {
           const d = new Float32Array(560);
           slap(d, r, 0, 1, lerp(28, 90, u));
           filt(d, bq('bp', lerp(5200, 1900, u), 0.9, 0, sr));
@@ -16927,9 +16949,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           [0.6, 0.1],
         ]);
       }
-      level(L[0], { rms: 0.1 }, L[1]);
-      level(low[0], { rms: 0.05 }, low[1]);
-      yield;
+      yield* even(L, 0.1);
+      yield* even(low, 0.05);
       for (const c of [0, 1]) addTo(L[c], low[c], 0, 1);
       yield;
       yield* strew(L, T, 1400, r, { g: 0.5, pw: 2, q: [0.7, 1.5], w: 0.95 });
@@ -16937,11 +16958,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       yield;
       /* ближние: по гравию — короткий шлепок с крошкой, по воде — пузырёк */
       const s2 = 24000,
-        K = many(16, (u, i) => {
+        K = yield* few(16, (u, i) => {
           const d = new Float32Array((0.17 * s2) | 0);
-          if (i & 1) {
+          if (i % 4 === 1) {
             slap(d, r, 0, 0.6, 16);
-            for (let k = 1 + r.i(2); k; k--) blip(d, s2, r.r(0.002, 0.03), 620 * pow(4.2, r()), r.r(0.035, 0.08), r.r(0.4, 1), r.r(0.25, 0.7));
+            for (let k = 1 + r.i(2); k; k--) blip(d, s2, r.r(0.002, 0.03), 620 * pow(4.2, r()), r.r(0.03, 0.07), r.r(0.2, 0.5), r.r(0.2, 0.55));
           } else {
             slap(d, r, 0, 1, lerp(50, 150, u));
             filt(d, bq('bp', r.r(1500, 3400), 0.6, 0, s2));
@@ -16953,15 +16974,21 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         }),
         N = pairOf(6.9, s2);
       AU.S.splat = K.map(d => stereo(d, d, s2));
-      yield* strew(N, K, 125, r, { pw: 3, lo: 0.06, w: 0.95, q: [0.75, 1.35] });
-      yield* keep('near', N, s2, 0.08);
+      yield* strew(
+        N,
+        K.filter((_, i) => i % 4 !== 1),
+        190,
+        r,
+        { pw: 1.6, lo: 0.1, w: 0.95, q: [0.7, 1.4] },
+      );
+      yield* keep('near', N, s2, 0.06);
       yield;
       /* капель с веток: крупная капля и отзвук леса */
       AU.S.plip = [];
       for (let k = 0; k < 7; k++) {
         const d = new Float32Array((0.2 * s2) | 0);
-        d.set(K[(k * 2 + (k < 4 ? 1 : 0)) % 16]);
-        if (k < 4) blip(d, s2, 0.004, r.r(700, 1500), 0.1, 0.8, 0.35);
+        d.set(K[k * 2]);
+        if (k < 3) blip(d, s2, 0.004, r.r(700, 1400), 0.09, 0.45, 0.3);
         const [a, b] = yield* glade(d, s2, r, 0.25, 0.5);
         level(a, { pk: 0.9 }, b);
         AU.S.plip.push(stereo(a, b, s2));
@@ -16972,7 +16999,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     plan(soon(0.7), function* () {
       const r = RNG(1951),
         sr = 32000,
-        T = many(8, u => {
+        T = yield* few(8, u => {
           const d = new Float32Array(420);
           slap(d, r, 0, 1, lerp(14, 60, u));
           filt(d, bq('hp', lerp(3000, 1200, u), 0.7, 0, sr));
@@ -16992,7 +17019,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         ]);
         yield;
       }
-      level(A[0], { rms: 0.1 }, A[1]);
+      yield* even(A, 0.1);
       yield* strew(A, T, 660, r, { g: 0.75, pw: 2.2, q: [0.7, 1.4], w: 0.9 });
       yield* keep('spray', A, sr);
       yield;
@@ -17024,7 +17051,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         blip(d, SR, t, r.r(300, 760), r.r(0.03, 0.06), 0.55, r.r(0.3, 0.8));
         level(d, { pk: 1 });
         K.push(d);
-        if (k % 3 === 2) yield;
+        yield;
       }
       const B = pairOf(6.3, 24000);
       yield* strew(B, K, 84, r, { pw: 1.2, lo: 0.15, w: 0.7, q: [0.65, 1.25], k: SR / 24000 });
@@ -17032,7 +17059,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     });
 
     /* моторчик с червяком: гул якоря, щётки коллектора, лёгкая неровность хода */
-    const motor = r => {
+    function* motor(r) {
       const n = 22050 * 3,
         m = new Float32Array(n),
         H = wave([
@@ -17046,29 +17073,39 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         ]),
         J = drift(n, 24, r),
         A = drift(n, 54, r);
-      for (let i = 0, j = 0, a = 1, z = 0; i < n; i++) {
-        if (!(i & 31)) ((j = J(i) * 0.25), (a = 1 + 0.2 * A(i)));
-        z = lerp(z, r.s(1), 0.25);
-        m[i] = a * (H[(((56 * i) / 22050 + j + 4) * 2048) & 2047] + z * 0.22);
-      }
+      yield* part(
+        n,
+        (i, e) => {
+          for (let j = 0, a = 1, z = 0; i < e; i++) {
+            if (!(i & 31)) ((j = J(i) * 0.25), (a = 1 + 0.2 * A(i)));
+            z = lerp(z, r.s(1), 0.25);
+            m[i] = a * (H[(((56 * i) / 22050 + j + 4) * 2048) & 2047] + z * 0.22);
+          }
+        },
+        16384,
+      );
       level(m, { rms: 0.2 });
       return m;
-    };
+    }
     /* кромка прилипла — сорвалась: пила с мягким фронтом */
-    const stick = (L, R, r) => {
+    function* stick(L, R, r) {
       const n = L.length,
         V = drift(n, 110, r);
-      for (let i = 0, ph = 0, f = 0; i < n; i++) {
-        if (!(i & 31)) f = 33 + 7 * V(i);
-        ph += f / 22050;
-        const s = ph - (ph | 0),
-          c = 0.62 + 0.75 * (s < 0.2 ? s * 5 : (1 - s) * 1.25);
-        L[i] *= c;
-        R[i] *= 0.35 + 0.65 * c;
-      }
-    };
+      let ph = 0,
+        f = 0;
+      yield* part(n, (i, e) => {
+        for (; i < e; i++) {
+          if (!(i & 31)) f = 33 + 7 * V(i);
+          ph += f / 22050;
+          const s = ph - (ph | 0),
+            c = 0.62 + 0.75 * (s < 0.2 ? s * 5 : (1 - s) * 1.25);
+          L[i] *= c;
+          R[i] *= 0.35 + 0.65 * c;
+        }
+      });
+    }
     /* кромка поёт: тон гуляет и срывается */
-    const sing = r => {
+    function* sing(r) {
       const n = (22050 * 2.9) | 0,
         d = new Float32Array(n),
         Y = wave([
@@ -17082,14 +17119,21 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         F = drift(n, 34, r),
         G = drift(n, 85, r),
         D = drift(n, 500, r);
-      for (let i = 0, p = 0; i < n; i++) {
-        p += (820 * (1 + 0.09 * F(i) + 0.02 * D(i))) / 22050;
-        d[i] = Y[(p * 2048) & 2047] * max(0, 0.35 + 0.9 * G(i)) * (1 + 0.4 * D((i + 977) % n));
-      }
+      let p = 0;
+      yield* part(
+        n,
+        (i, e) => {
+          for (; i < e; i++) {
+            p += (820 * (1 + 0.09 * F(i) + 0.02 * D(i))) / 22050;
+            d[i] = Y[(p * 2048) & 2047] * max(0, 0.35 + 0.9 * G(i)) * (1 + 0.4 * D((i + 977) % n));
+          }
+        },
+        8192,
+      );
       seam(d, n, 700);
       level(d, { rms: 0.1 });
       return d.subarray(0, n - 700);
-    };
+    }
     /* ── Дворники ──
      Угол, скорость и воду на стекле ведёт раздел 14 (GLS). Мокрая резина шуршит, по подсохшему стеклу цепляется и поскрипывает. */
     plan(
@@ -17097,7 +17141,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       function* () {
         const r = RNG(1801),
           S = AU.S;
-        const m = motor(r);
+        const m = yield* motor(r);
         AU.loops.wmot = stereo(m, m, 22050);
         yield;
         /* вода под кромкой: мокрый шорох с рябью и мелкими брызгами */
@@ -17117,24 +17161,22 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             [55, 0.22],
             [170, 0.25],
           ]);
-        level(Q[0], { rms: 0.1 }, Q[1]);
+        yield* even(Q, 0.1);
         yield* strew(Q, T, 260, r, { g: 0.35, pw: 2, w: 0.6 });
         yield* keep('wsw', Q, sr);
         yield;
         /* почти сухо: шорох песчинок, кромка дрожит и прилипает */
-        const L = hiss((22050 * 3.4) | 0, 1811),
-          R = other(L);
-        for (const d of [L, R]) {
-          yield* pass(d, bq('hp', 330, 0.7, 0, 22050));
-          yield* pass(d, bq('pk', 780, 1.1, 8, 22050));
-          yield* pass(d, bq('hs', 2400, 0.7, -11, 22050));
-        }
-        stick(L, R, r);
+        const [L, R] = yield* airy(3.4, 22050, 1811, [
+          ['hp', 330, 0.7, 0],
+          ['pk', 780, 1.1, 8],
+          ['hs', 2400, 0.7, -11],
+        ]);
+        yield* stick(L, R, r);
         level(L, { rms: 0.2 }, R);
         AU.loops.wrub = stereo(L, R, 22050);
         yield;
         /* скрип: кромка поёт, тон гуляет и срывается */
-        const sq = sing(r);
+        const sq = yield* sing(r);
         AU.loops.wsq = stereo(sq, sq, 22050);
         yield;
         /* разворот: поводок упирается, кромка перекладывается на другую сторону */
@@ -17162,6 +17204,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               1,
               r,
             );
+            yield;
             jet(
               o,
               r,
@@ -17172,11 +17215,12 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               t => 0.12 * sat(t / 0.012) * exp(-max(0, t - 0.014) / 0.016),
               0.4,
             );
+            yield;
             filt(o, bq('hp', 50));
             level(tail(o, 0.06), { pk: 0.9 });
             S[key].push(stereo(o));
+            yield;
           }
-          yield;
         }
       },
     );
@@ -17239,9 +17283,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     function* glade(d, sr, r, far, sec = 1.1) {
       const m = d.length,
         n = m + ((sec * sr) | 0),
-        A = filt(Float32Array.from(d), bq('lp', lerp(6500, 2800, far), 0.6, 0, sr)),
-        Z = filt(Float32Array.from(A), bq('lp', lerp(3400, 1500, far), 0.6, 0, sr)),
+        A = filt(d.slice(), bq('lp', lerp(6500, 2800, far), 0.6, 0, sr));
+      yield;
+      const Z = filt(A.slice(), bq('lp', lerp(3400, 1500, far), 0.6, 0, sr)),
         o = [new Float32Array(n), new Float32Array(n)];
+      yield;
       for (const y of o) {
         addTo(y, d, 0, 1 - 0.6 * far);
         addTo(y, A, 0, 0.45 * far);
@@ -17250,7 +17296,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             X = t < 0.2 ? A : Z,
             g = r.s(0.13 + 0.15 * far) * exp((-t * 3.2) / sec);
           addTo(y, X, (t * sr) | 0, g);
-          if (k % 10 === 9) yield;
+          if (k % 8 === 7) yield;
         }
         for (let i = 1; i < 2000; i++) y[n - i] *= i / 2000;
       }
@@ -17278,7 +17324,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         3,
         0.45,
         3,
-        (d, sr, r) => {
+        function* (d, sr, r) {
           const f = r.r(5500, 6500);
           let t = 0.02,
             g = 0.35;
@@ -17290,6 +17336,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             for (let k = 0; k < n; k++, t += dt * r.r(0.97, 1.03)) {
               g = min(1, g + 0.05);
               pipe(d, sr, t, T, u => f * (lo + (hi - lo) * (u < 0.14 ? 0.55 + 3.2 * u : pow((1 - u) / 0.86, 1.5))), hump(g, 0.12, 0.4), 0.02);
+              if (k % 3 === 2) yield;
             }
           t += 0.02;
           pipe(d, sr, t, 0.075, u => lerp(2500, 5300, u * u), hump(0.9), 0.03);
@@ -17304,7 +17351,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         3,
         0.4,
         3,
-        (d, sr, r) => {
+        function* (d, sr, r) {
           const f = r.r(3600, 4200),
             q = r.r(1.27, 1.42),
             T = r.r(0.3, 0.38),
@@ -17314,6 +17361,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             const g = 0.6 + 0.4 * sat(k / 2);
             pipe(d, sr, t, 0.1, u => f * q * (1.03 - 0.03 * u), hump(g, 0.12, 0.3), 0);
             pipe(d, sr, t + T * 0.42, 0.14, u => f * (1.05 - 0.06 * u), hump(g * 0.9, 0.12, 0.35), 0.01);
+            if (k & 1) yield;
           }
           return t;
         },
@@ -17324,7 +17372,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         2,
         0.95,
         0.75,
-        (d, sr, r) => {
+        function* (d, sr, r) {
           const f = r.r(640, 700);
           pipe(d, sr, 0.02, 0.17, u => f * (0.97 + 0.05 * sin(u * 3)), hump(0.85, 0.2, 0.4), 0.05);
           pipe(d, sr, 0.36, 0.27, u => f * 0.81 * (1.01 - 0.03 * u), hump(1, 0.16, 0.5), 0.05);
@@ -17337,7 +17385,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         7,
         0.4,
         2.3,
-        (d, sr, r) => {
+        function* (d, sr, r) {
           const n = 2 + r.i(3),
             S = many(1 + r.i(3), () => [r.r(1900, 3700), r.r(0.7, 1.45), r.r(0.055, 0.15), r() < 0.3 ? r.r(55, 90) : 0]);
           let t = 0.02;
@@ -17345,6 +17393,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             for (const [f, q, T, w] of S) {
               pipe(d, sr, t, T, u => f * lerp(1, q, u * u * (3 - 2 * u)) * (1 + (w ? 0.07 * sin(TAU * w * u * T) : 0)), hump(0.9, 0.15, 0.3), 0.08);
               t += T + 0.025;
+              yield;
             }
           return t;
         },
@@ -17355,9 +17404,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         2,
         0.85,
         4.7,
-        (d, sr, r) => {
+        function* (d, sr, r) {
           const f = r.r(700, 790);
           pipe(d, sr, 0.03, 0.75, u => f * (0.94 + 0.1 * sin(u * 2.6)), hump(0.8, 0.2, 0.45), 0.07);
+          yield;
+          const a = hump(1, 0.1, 0.4);
           pipe(d, sr, 2.4, 0.13, () => f * 0.95, hump(0.45), 0.07);
           pipe(
             d,
@@ -17365,7 +17416,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             2.75,
             1.5,
             u => f * (0.96 + 0.1 * sin(u * 2.8)),
-            u => hump(1, 0.1, 0.4)(u) * (0.62 + 0.38 * sin(TAU * (13 * u - 3 * u * u))),
+            u => a(u) * (0.62 + 0.38 * sin(TAU * (13 * u - 3 * u * u))),
             0.07,
           );
           return 4.35;
@@ -17413,10 +17464,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           const S = [];
           for (let i = 0; i < n; i++) {
             const d = new Float32Array((sec * sr) | 0),
-              T = f(d, sr, r);
+              T = yield* f(d, sr, r);
             yield;
             const [a, b] = yield* glade(d.slice(0, (T * sr) | 0), sr, r, far, 1.2);
             level(a, { pk: 0.9 }, b);
+            yield;
             S.push(stereo(a, b, sr));
           }
           AU.S[k] = S;
@@ -17451,6 +17503,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               const a = g * (0.6 + 0.2 * i);
               chirr(A, (t + i * 0.031 * sr) | 0, 0.017 * sr, (TAU * f) / sr, a * sqrt(1 - x), a * sqrt(1 + x));
             }
+            if (k % 6 === 5) yield;
           }
           yield;
         }
@@ -17475,23 +17528,24 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             t += r.r(0.85, 1.18) / lerp(f0, f1, sin(PI * u));
           }
           const v = r.r(0.85, 1.25);
-          body(
-            o,
-            e,
-            [
-              [215 * v, 0.09, 1],
-              [450 * v, 0.07, 0.85],
-              [790 * v, 0.05, 0.6],
-              [1390 * v, 0.035, 0.4],
-              [2350 * v, 0.02, 0.22],
-            ],
-            1,
-            r,
-          );
-          filt(filt(o, bq('lp', 5000)), bq('hp', 130));
+          for (const M of [
+            [215 * v, 0.09, 1],
+            [450 * v, 0.07, 0.85],
+            [790 * v, 0.05, 0.6],
+            [1390 * v, 0.035, 0.4],
+            [2350 * v, 0.02, 0.22],
+          ]) {
+            body(o, e, [M], 1, r);
+            yield;
+          }
+          filt(o, bq('lp', 5000));
           yield;
-          const h = o.filter((_, i) => !(i & 1)),
-            [a, b] = yield* glade(h, SR / 2, r, 0.5, 0.8);
+          filt(o, bq('hp', 130));
+          yield;
+          const h = new Float32Array(o.length >> 1);
+          for (let i = 0; i < h.length; i++) h[i] = o[2 * i];
+          yield;
+          const [a, b] = yield* glade(h, SR / 2, r, 0.5, 0.8);
           level(a, { pk: 0.9 }, b);
           S.push(stereo(a, b, SR / 2));
         }
@@ -17544,7 +17598,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         set(this.gF.gain, -4 + 5 * sp, 0.15);
         this.lf.run(set, dt, pow(rn, 0.8) * (0.55 + 0.28 * w) * 0.42 * hush, 0.93 + 0.1 * WIND.g, 0.2);
         set(this.lF.frequency, 4200 + 4200 * rn, 0.2);
-        this.nr.run(set, dt, some * (0.35 + 0.65 * rn) * (inside ? 0.12 : 0.42) * hush, 1, 0.2);
+        this.nr.run(set, dt, some * (0.35 + 0.65 * rn) * (inside ? 0.12 : 0.44) * hush, 1, 0.2);
         this.tn.run(set, dt, inside ? 0 : some * 0.12 * (1 - smooth(2, 10, v)), 1.05, 0.2);
         /* отдельные капли: первые перед дождём, крупные по стеклу и капель с веток после него */
         const first = 24 * rn * (1 - smooth(0.06, 0.3, rn)),
@@ -17564,10 +17618,19 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               bus: 'cab',
             });
         } else {
-          if (one(first * 0.7))
-            hit('rain', 'splat', { v: 0.02 + 0.12 * pow(rnd0(), 2.5), rate: 0.8 + 0.5 * rnd0(), pan: rnd0() * 1.8 - 0.9, bus: 'sky' });
+          if (one(first * 0.7 + 3.4 * some * (1 - smooth(4, 14, v)))) {
+            const i = (rnd0() * 16) | 0;
+            hit('rain', 'splat', {
+              i: i % 4 === 1 && rnd0() > 0.25 + E.pud ? i + 1 : i,
+              v: 0.02 + 0.1 * pow(rnd0(), 2.5),
+              rate: 0.7 + 0.6 * rnd0(),
+              pan: rnd0() * 1.8 - 0.9,
+              lp: 3000 + 7000 * rnd0(),
+              bus: 'sky',
+            });
+          }
           if (one(drip * 2.3 * hush))
-            hit('rain', 'plip', { v: 0.035 + 0.15 * pow(rnd0(), 2.2), rate: 0.75 + 0.55 * rnd0(), pan: rnd0() * 1.8 - 0.9, bus: 'sky' });
+            hit('rain', 'plip', { v: 0.03 + 0.12 * pow(rnd0(), 2.2), rate: 0.75 + 0.55 * rnd0(), pan: rnd0() * 1.8 - 0.9, bus: 'sky' });
         }
         AU.hits = 0;
       },
@@ -17585,6 +17648,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         this.h = player(n.c, 'leaf', this.hF);
         this.cr = player(n.c, 'cricket', n.fl('lowpass', 7000, 0.5, s));
         this.calm = 1;
+        this.H = '';
         this.g = 0.5;
         this.t = 6;
         this.B = [];
@@ -17737,7 +17801,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         if (i < E.length) E[i] += e;
       }
       /* рассеяние размазывает хлопки, чем дальше, тем сильнее */
-      const up = lerp(0.6, 0.13, sqrt(far)),
+      const up = lerp(0.6, 0.04, sqrt(far)),
         dn = exp(-1 / lerp(13, 27, far));
       let v = 0,
         w = 0,
@@ -17756,7 +17820,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         let [z, b, lp, bp] = S;
         for (let i = i0; i < i1; ) {
           const t = i / sr,
-            f = clamp(5400 * pow(380 / (m + 340 * t), 1.15), 185, 3600),
+            f = clamp(6600 * pow(380 / (m + 340 * t), 1.05), 270, 3600),
             c = 2 * sin((PI * f) / sr),
             u = t * 100,
             j = u | 0,
@@ -17778,7 +17842,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       };
       for (const o of O) {
         const S = [(r() * 2e9) | 0, 0, 0, 0];
-        yield* part(n, (a, b) => roll(o, a, b, S), 12000);
+        yield* part(n, (a, b) => roll(o, a, b, S), 8192);
         yield* pass(o, bq('hp', 34, 0.7, 0, sr));
       }
       level(O[0], { pk: lerp(0.95, 0.62, near) }, O[1]);
@@ -17788,12 +17852,13 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         yield;
         /* второе ухо слышит чуть позже и глуше */
         addTo(O[0], K, 0, 1);
-        addTo(O[1], filt(Float32Array.from(K), bq('lp', 5200, 0.6, 0, sr)), (r.r(0.0004, 0.0011) * sr) | 0, 0.95);
+        addTo(O[1], filt(K.slice(), bq('lp', 5200, 0.6, 0, sr)), (r.r(0.0004, 0.0011) * sr) | 0, 0.95);
         yield;
       }
-      /* эхо по лесу и холмам: отзвуки каждого уха свои */
+      /* эхо по лесу и холмам: отзвуки каждого уха свои. Лёгкий перегруз даёт далёкому обертоны, которые возьмёт и маленький динамик */
+      const hot = lerp(1.2, 2, far);
       for (const o of O) {
-        const X = Float32Array.from(o);
+        const X = o.slice();
         yield* pass(X, bq('lp', lerp(1300, 700, far), 0.6, 0, sr));
         for (let k = 0, t = 0.13; k < 7; k++) {
           t += r.r(0.12, 0.42);
@@ -17802,10 +17867,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         }
         for (let i = 1; i < sr; i++) o[n - i] *= i / sr;
         yield* part(n, (a, b) => {
-          for (let i = a; i < b; i++) o[i] = Math.tanh(o[i] * 1.15);
+          for (let i = a; i < b; i++) o[i] = Math.tanh(o[i] * hot);
         });
       }
       level(O[0], { pk: 0.95 }, O[1]);
+      yield;
       s.b = stereo(O[0], O[1], sr);
     }
     HOOK.bolt.push((d, az, k) => {
@@ -18516,6 +18582,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
    Первым идёт гром — ему осталось лететь секунды, потом то, что нужнее при нынешней погоде */
   function audioBake(ms) {
     if (!AU.done || SET.vol < 0.02) return;
+    /* гром уже в пути: у ближнего на расчёт чуть больше секунды */
+    if (AU.storm.some(s => s.g && s.t < 3)) ms = 3;
     for (const t = performance.now(); performance.now() - t < ms; ) {
       let j = AU.storm.find(s => s.g) || AU.job;
       if (!j) {
