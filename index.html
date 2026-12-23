@@ -14843,8 +14843,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   19. ЗВУК: мотор, ветер, камни, турбина и дворники считаются при запуске; гравий, вода, коробка и удары
-   собираются из настоящих записей (CC0; лежат сжатыми в странице перед кодом, авторы — в README)
+   19. ЗВУК: мотор, ветер, камни и турбина считаются при запуске, погода, лес и дворники — уже в игре, по кусочку
+   за кадр; гравий, вода, коробка и удары собираются из настоящих записей (CC0; лежат сжатыми в странице перед
+   кодом, авторы — в README)
    ═══════════════════════════════════════════════════════════════════════════ */
   /* резонатор второго порядка по кольцевому буферу: петля остаётся бесшовной */
   function reson(x, sr, f, q, g, out) {
@@ -14949,7 +14950,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       d[i] = d[i] * sqrt(t) + d[n - k + i] * sqrt(1 - t);
     }
   };
-  const AU = { c: null, L: [], on: false, last: {}, sent: new Map(), S: {}, rec: {}, ends: [] };
+  /* todo, job — заготовки погоды, которые ещё считаются; storm — молнии, чей гром звучит или ещё в пути; hits — удары капель по стеклу */
+  const AU = { c: null, L: [], on: false, last: {}, sent: new Map(), S: {}, rec: {}, ends: [], loops: {}, todo: [], job: null, storm: [], hits: 0 };
   /* ── Набор инструментов для остальных звуков ──
    Каждая группа — объект в SND: *prep() считает заготовки по частям, wire(n) собирает узлы,
    tick(p, set) ведёт их за физикой 30 раз в секунду, on(k, a, pan, p) отвечает на события. */
@@ -15098,8 +15100,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     }
   }
   /* разовый звук: группа, имя набора в AU.S, параметры. Варианты не повторяются подряд,
-   слабый удар глуше сильного (lp), тон и громкость чуть гуляют */
-  function hit(grp, key, { v = 1, rate = 1, pan = 0, lp = 0, bus = 'ext', at = 0, vary = 0.06 } = {}) {
+   слабый удар глуше сильного (lp), тон и громкость чуть гуляют; i — нужен именно этот вариант */
+  function hit(grp, key, { v = 1, rate = 1, pan = 0, lp = 0, bus = 'ext', at = 0, vary = 0.06, i: pick = -1 } = {}) {
     if (!AU.wired || !(v >= 0.008) || AU.c.state !== 'running') return;
     const A = AU.S[key];
     /* потолок голосов бережёт телефон; ударам оставлен запас, чтобы россыпь камней их не вытеснила */
@@ -15108,7 +15110,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     AU.ends = AU.ends.filter(e => e > c.currentTime);
     if (!A || AU.ends.length > (grp === 'crash' || grp === 'thump' || grp === 'sign' ? 44 : 26)) return;
     let i = (rnd0() * A.length) | 0;
-    if (A.length > 1 && i === A.last) i = (i + 1) % A.length;
+    if (pick >= 0) i = pick;
+    else if (A.length > 1 && i === A.last) i = (i + 1) % A.length;
     A.last = i;
     const s = c.createBufferSource(),
       g = c.createGain();
@@ -15137,6 +15140,35 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     s.onended = () => o.disconnect();
     s.start(t);
   }
+  /* петля крутится, только пока слышна: тихие не занимают процессор телефона. Пока заготовка не готова, молчит */
+  function player(c, k, ...to) {
+    const x = c.createGain(),
+      o = { v: x, s: null, q: 0 };
+    x.gain.value = 0;
+    for (const t of to) x.connect(t);
+    o.run = (set, dt, v, rate = 1, k1 = 0.04) => {
+      const b = AU.loops[k];
+      if (v > 0.0015 && b) {
+        o.q = 0.5;
+        if (!o.s) {
+          const s = (o.s = c.createBufferSource());
+          s.buffer = b;
+          s.loop = true;
+          s.playbackRate.value = rate;
+          s.connect(x);
+          s.start(0, rnd0() * b.duration);
+        }
+      } else if (o.s && (o.q -= dt) < 0) {
+        AU.sent.delete(o.s.playbackRate);
+        o.s.stop();
+        o.s.disconnect();
+        o.s = null;
+      }
+      if (o.s) set(o.s.playbackRate, rate, 0.06);
+      set(x.gain, b && v >= 0.0015 ? v : 0, k1);
+    };
+    return o;
+  }
   /* ── Земля, ветер, вода ──
    Качение и занос собраны из настоящей записи езды по гравию: её куски ложатся в длинные петли заново и вперемешку.
    Чем быстрее машина, тем плотнее сыплются удары камней: медленная петля — отдельный хруст, быстрая — рёв с россыпью. */
@@ -15145,7 +15177,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       /* четверть синуса и её куб: нарастание и спад кусков без вычислений в цикле */
       RISE = new Float32Array(1026).map((_, i) => sin((min(1, i / 1024) * PI) / 2)),
       FALL = RISE.map(x => x * x * x),
-      M = { B: {} };
+      M = {};
     const lay = (Y, X, d, u, q, A, L, a, T) => {
       const N = Y.length;
       let e = 0,
@@ -15317,7 +15349,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     };
     const save = (k, A, rms, sr = S32) => {
       norm(A, rms);
-      (AU.loops ??= {})[k] = M.B[k] = stereo(A[0], A[1], sr);
+      AU.loops[k] = stereo(A[0], A[1], sr);
     };
 
     SND.push({
@@ -15634,34 +15666,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             const x = n.pan(...a);
             return x.pan ? slow(x, 'pan') : x;
           };
-        /* петля крутится, только пока слышна: тихие не занимают процессор телефона */
-        M.play = (k, ...to) => {
-          const x = n.c.createGain(),
-            o = { v: x, s: null, q: 0 };
-          x.gain.value = 0;
-          for (const t of to) x.connect(t);
-          o.run = (set, dt, v, rate = 1, k1 = 0.04) => {
-            if (v > 0.0015) {
-              o.q = 0.5;
-              if (!o.s) {
-                const s = (o.s = n.c.createBufferSource());
-                s.buffer = M.B[k];
-                s.loop = true;
-                s.playbackRate.value = rate;
-                s.connect(x);
-                s.start(0, rnd0() * M.B[k].duration);
-              }
-            } else if (o.s && (o.q -= dt) < 0) {
-              AU.sent.delete(o.s.playbackRate);
-              o.s.stop();
-              o.s.disconnect();
-              o.s = null;
-            }
-            if (o.s) set(o.s.playbackRate, rate, 0.06);
-            set(x.gain, v < 0.0015 ? 0 : v, k1);
-          };
-          return o;
-        };
+        M.play = (k, ...to) => player(n.c, k, ...to);
         /* качение: наружу — как есть, в кабину — ещё и через арки и пол (упругий лист: верх срезан, середина звонче) */
         const G = (M.G = {});
         G.pan = P(0, n.grp('gravel', 'ext'));
@@ -15704,7 +15709,10 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         w.pan.connect(w.out);
         w.air = F('highshelf', 1700, 0.7, w.pan, -14);
         w.top = F('lowpass', 1500, 0.4, w.air);
-        w.l = M.play('wind', w.top);
+        /* вой у стоек: узкая полоса того же ветра */
+        w.howl = n.g(0, w.cab);
+        w.hF = F('bandpass', 500, 12, w.howl);
+        w.l = M.play('wind', w.top, w.hF);
         /* вода под колёсами */
         const q = (M.q = { a: 0, W: [0, 1, 2, 3].map(() => ({ w: 0, t: 9 })) });
         q.str = n.g(0, n.grp('water', 'str'));
@@ -15712,10 +15720,19 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         q.top = F('lowpass', 3000, 0.5, q.pan);
         q.top.connect(q.str);
         q.l = M.play('water', q.top);
+        /* мокрая дорога: вода шипит под шинами и бьёт в арки, на малом ходу и в заносе чавкает грязь */
+        const z = (M.z = {});
+        z.pan = P(0, n.grp('wetroad', 'ext'));
+        z.str = n.g(0, F('lowpass', 2800, 0.6, F('peaking', 430, 0.8, n.grp('wetroad', 'str'), 5)));
+        z.pan.connect(z.str);
+        z.top = F('highshelf', 2800, 0.7, z.pan, -10);
+        z.spray = M.play('spray', z.top);
+        z.slurp = M.play('slurp', z.pan);
       },
       tick(p, set) {
         const { v, W, inside, dt } = p,
-          G = M.G;
+          G = M.G,
+          wr = ENV.wet; /* мокрый гравий глуше: камни не щёлкают, а вязнут */
         /* вклад каждого колеса: нагрузка, поверхность, вода; в прыжке — ноль */
         let gl = 0,
           gr = 0,
@@ -15745,21 +15762,21 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           up = smooth(5, 13, v);
         set(G.pan.pan, clamp(((gr - gl) / (roll + 0.05)) * 0.5, -0.5, 0.5), 0.06);
         set(G.side.pan, clamp((gd / (gs + 0.05)) * 0.55, -0.55, 0.55), 0.06);
-        G.slow.run(set, dt, roll * live * sat(v / 2.2) * pow(sat(v / 9), 0.5) * sqrt(1 - up) * 1.05, 0.72 + v * 0.028);
+        G.slow.run(set, dt, roll * live * sat(v / 2.2) * pow(sat(v / 9), 0.5) * sqrt(1 - up) * 1.05 * (1 - 0.32 * wr), 0.72 + v * 0.028);
         {
-          const g = roll * live * sqrt(up) * (0.31 + 0.89 * pow(sp, 1.1)) * 0.68,
+          const g = roll * live * sqrt(up) * (0.31 + 0.89 * pow(sp, 1.1)) * 0.68 * (1 - 0.3 * wr),
             q = 0.86 + 0.3 * sp;
           G.w = damp(G.w, rnd0() * 2 - 1, 0.8, dt);
           G.fast.run(set, dt, g * (1 + 0.7 * G.w), q * (1 + 0.05 * G.w));
           G.fast2.run(set, dt, g * (1 - 0.7 * G.w), q * (0.86 - 0.04 * G.w));
         }
-        const chip = roll * live * smooth(12.5, 24, v) * (0.35 + sp) * 1.1 * (1 - smooth(0.1, 0.35, max(p.off, p.wet))),
-          fan = max(M.K[0].a * dry[0], M.K[1].a * dry[1]) * (1 - p.wet);
+        const chip = roll * live * smooth(12.5, 24, v) * (0.35 + sp) * 1.1 * (1 - smooth(0.1, 0.35, max(p.off, p.wet))) * (1 - 0.88 * wr),
+          fan = max(M.K[0].a * dry[0], M.K[1].a * dry[1]) * (1 - max(p.wet, 0.7 * wr));
         G.chip.run(set, dt, chip + fan > 0.04 ? 1 : 0, 0.8 + 0.3 * sp);
         set(G.bits.gain, chip, 0.04);
         set(M.spray.gain, fan > 0.05 ? pow(fan, 1.3) * 2.3 : 0, 0.04);
         G.grass.run(set, dt, gs * live * pow(sat(v / 22), 0.9) * 1.35, 0.75 + 0.4 * sp);
-        set(G.top.frequency, 2800 + v * 230, 0.1);
+        set(G.top.frequency, (2800 + v * 230) * (1 - 0.45 * wr), 0.1);
         set(G.str.gain, inside ? 0.52 : 0, 0.08);
         set(G.floor.frequency, 1100 + v * 42, 0.1);
         /* занос: сцепление рвётся быстро, отпускает мягче */
@@ -15768,9 +15785,19 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           o.a = damp(o.a, ax[i], ax[i] > o.a ? 18 : 9, dt);
           const a = o.a;
           o.l.run(set, dt, pow(a, 0.75) * (inside ? 1 : 1.45), (i ? 0.84 : 0.97) + 0.22 * a, 0.03);
-          set(o.top.frequency, lerp(900, (inside ? 2600 : 3000) + 5200 * a, dry[i]), 0.05);
+          set(o.top.frequency, lerp(900, (inside ? 2600 : 3000) + 5200 * a, dry[i]) * (1 - 0.35 * wr), 0.05);
           set(o.low.gain, lerp(-13, 3, sqrt(a)) + (1 - dry[i]) * 6, 0.05);
           set(o.str.gain, inside ? (i ? 0.45 : 0.65) : 0, 0.08);
+        }
+        {
+          const z = M.z,
+            slip = max(M.K[0].a, M.K[1].a),
+            w = wr * p.gr * (1 - 0.35 * p.off);
+          set(z.pan.pan, clamp((p.C.beta || 0) * 0.6, -0.4, 0.4), 0.1);
+          z.spray.run(set, dt, w * (0.95 * pow(sat(v / 30), 1.2) + 0.5 * slip * sat(v / 5)) * (inside ? 0.9 : 1), 0.78 + 0.34 * sp, 0.06);
+          z.slurp.run(set, dt, w * live * (0.4 * smooth(0.6, 5, v) * (1 - 0.6 * smooth(8, 24, v)) + 0.48 * slip), 0.72 + 0.022 * v, 0.05);
+          set(z.top.gain, -13 + 13 * sp + 5 * slip, 0.08);
+          set(z.str.gain, inside ? 0.62 : 0, 0.08);
         }
         /* гул дороги: толчки подвески слышны сразу, скорость поднимает и громкость, и верх */
         M.rum.run(set, dt, p.gr * pow(sat(v / 30), 0.8) * (0.45 + min(1.3, jolt * 1.5)) * (1 + 0.5 * p.off) * (inside ? 1.3 : 0.9), 0.75 + 0.4 * sp, 0.025);
@@ -15778,11 +15805,16 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         /* ветер: громкость ~v², верх растёт быстрее низа; медленные порывы, в заносе поток срывается с одного борта */
         {
           const w = M.w,
-            q = sat(v / 40);
+            wd = ENV.wd,
+            /* встречный ветер складывается со скоростью, попутный вычитается */
+            head = v > 2 ? (-(WIND.d[0] * p.C.v[0] + WIND.d[1] * p.C.v[2]) / v) * WIND.v * 1.5 : 0,
+            q = sat((v + head) / 40);
           w.s = damp(w.s, rnd0() * 2 - 1, 1.6, dt);
-          w.g = damp(w.g, w.s * 3.2, 2.2, dt);
+          w.g = damp(w.g, w.s * 3.2 + (WIND.g - 0.5) * 2.4 * wd, 2.2, dt);
           const g = clamp(w.g, -1, 1),
-            a = max(0, pow(q, 1.75) - 0.08) * (1 + 0.3 * g);
+            a = max(0, pow(q, 1.75) - 0.08) * (1 + (0.3 + 0.2 * wd) * g);
+          set(w.hF.frequency, 230 + 560 * q * (1 + 0.24 * g), 0.18);
+          set(w.howl.gain, inside ? smooth(0.3, 0.85, q) * (0.1 + 0.9 * wd) * (0.62 + 0.38 * g) * 2.2 : 0, 0.2);
           w.l.run(set, dt, a * 1.15, 0.8 + 0.3 * q, 0.12);
           set(w.top.frequency, 700 + 5200 * q * (1 + 0.25 * g), 0.12);
           set(w.air.gain, -16 + 14 * q + 2.5 * g, 0.12);
@@ -15792,7 +15824,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         }
         /* вода: колесо вошло в лужу — удар и веер со своей стороны, сперва перед, потом зад */
         {
-          const q = M.q;
+          const q = M.q,
+            pud = ENV.pud;
           let a = 0,
             side = 0;
           for (let x = 0; x < 4; x += 2) {
@@ -15811,30 +15844,36 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
             if (!c || v < 0.6) continue;
             const f = sat((v - 1) / 32),
               big = smooth(6, 16, v),
-              m = (x ? 0.85 : 1.15) / sqrt(c);
+              m = ((x ? 0.85 : 1.15) / sqrt(c)) * (1 + 0.3 * pud);
             for (let k = 0; k < 2; k++) {
               if (!hitW[k]) continue;
               const pan = (k ? 1 : -1) * (inside ? 0.45 : 0.6),
                 at = rnd0() * 0.02,
                 g = m * (0.25 + 0.75 * f) * big;
-              hit('splash', 'fan', { v: g * (inside ? 1.7 : 2.3), rate: 1.12 - 0.3 * f, lp: 2200 + 14000 * f, pan, at });
+              hit('splash', 'fan', { v: g * (inside ? 1.7 : 2.3), rate: 1.12 - 0.3 * f - 0.1 * pud, lp: 2200 + 14000 * f, pan, at });
               if (inside) hit('splash', 'fan', { v: g * 0.5, rate: 0.95, lp: 3200, pan, at: at + 0.03, bus: 'str' });
-              hit('splash', 'plop', { v: m * (0.2 + sat(v / 8) * 0.5) * (1 - 0.8 * big), rate: 1.05 - 0.2 * f, lp: 1500 + 700 * v, pan, at });
+              hit('splash', 'plop', {
+                v: m * (0.2 + sat(v / 8) * 0.5) * (1 - (0.8 - 0.4 * pud) * big),
+                rate: 1.05 - 0.2 * f,
+                lp: 1500 + 700 * v,
+                pan,
+                at,
+              });
             }
             const pan = c > 1 ? 0 : hitW[1] ? 0.4 : -0.4;
-            hit('splash', 'slap', { v: m * (0.15 + 0.85 * f), rate: 1.15 - 0.3 * f, lp: 300 + 2200 * f, pan, bus: 'str' });
-            hit('splash', 'drip', { v: m * (0.1 + 0.16 * f), pan: pan + (rnd0() - 0.5) * 0.5, at: 0.12 + 0.2 * f + rnd0() * 0.1 });
+            hit('splash', 'slap', { v: m * (0.15 + 0.85 * f), rate: 1.15 - 0.3 * f - 0.12 * pud, lp: 300 + 2200 * f, pan, bus: 'str' });
+            hit('splash', 'drip', { v: m * (0.1 + 0.16 * f) * (1 + pud), pan: pan + (rnd0() - 0.5) * 0.5, at: 0.12 + 0.2 * f + rnd0() * 0.1 });
           }
           q.a = damp(q.a, a, a > q.a ? 22 : 7, dt);
           if (a) set(q.pan.pan, clamp((side / a) * 0.25, -0.6, 0.6), 0.04);
-          q.l.run(set, dt, q.a * pow(sat(v / 26), 1.1) * 1.25, 0.8 + 0.5 * sp);
+          q.l.run(set, dt, q.a * pow(sat(v / 26), 1.1) * 1.25 * (1 + 0.35 * pud), 0.8 + 0.5 * sp - 0.08 * pud);
           set(q.top.frequency, 1500 + v * 260, 0.06);
           set(q.str.gain, inside ? 0.5 : 0, 0.08);
         }
       },
     });
   }
-  /* ── Механика: наддув, выпуск, коробка, шестерни, дворник ── */
+  /* ── Механика: наддув, выпуск, коробка, шестерни; дальше погода, дворники и лес ── */
   {
     /* удар длиной tc секунд с импульсом g: полусинус силы в сигнале возбуждения.
      Долгое касание само гасит верх, как и у настоящего мягкого удара */
@@ -16681,77 +16720,491 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       },
     });
 
-    /* ── Дворник ── */
-    SND.push({
-      *prep() {
-        const r = RNG(1801),
-          S = AU.S;
-        /* моторчик с червяком: гул якоря, щётки коллектора, лёгкая неровность хода */
-        const n = 22050 * 5,
-          m = new Float32Array(n),
-          H = wave([
-            [2, 0.5],
-            [3, 0.3, 1],
-            [5, 0.16, 2],
-            [15, 0.03, 1],
-            [16, 0.12],
-            [17, 0.03],
-            [32, 0.05],
-          ]),
-          J = drift(n, 40, r),
-          A = drift(n, 90, r);
-        let j = 0,
-          a = 1,
-          z = 0;
-        for (let i = 0; i < n; i++) {
-          if (!(i & 31)) ((j = J(i) * 0.25), (a = 1 + 0.2 * A(i)));
-          const x = ((56 * i) / 22050 + j + 4) * 2048;
-          z = lerp(z, r.s(1), 0.25);
-          m[i] = a * (H[x & 2047] + z * 0.22);
-        }
-        level(m, { rms: 0.2 });
+    /* ── Погода и лес ──
+     Заготовки считаются не при загрузке, а уже в игре, по кусочку за кадр (audioBake); need() говорит, насколько звук нужен сейчас.
+     Дождь собран из отдельных капель, поэтому редкий стучит, а ливень гудит. */
+    const plan = (need, f) => AU.todo.push({ need, f });
+    const many = (n, f) => Array.from({ length: n }, (_, i) => f((i + 0.5) / n, i));
+    /* длинный массив считается блоками, между ними кадр успевает нарисоваться. Горячие циклы — в обычных функциях:
+     внутри генератора браузер разгоняет их плохо */
+    function* part(n, f, h = 32768) {
+      for (let i = 0; i < n; i += h) {
+        f(i, min(n, i + h));
         yield;
-        /* резина по мокрому пыльному стеклу: шорох песчинок, кромка дрожит и прилипает */
-        const sr = 22050,
-          k = sr * 6,
-          L = hiss(k, 1811),
-          R = other(L),
-          sq = drift(k, 60, r),
-          V = drift(k, 200, r);
-        let ph = 0,
-          fq = 0;
-        for (const d of [L, R]) {
-          filt(d, bq('hp', 330, 0.7, 0, sr), true);
-          filt(d, bq('pk', 780, 1.1, 8, sr), true);
-          filt(d, bq('hs', 2400, 0.7, -11, sr), true);
+      }
+    }
+    /* набор из n похожих звуков, по три за раз */
+    function* few(n, f) {
+      const o = [];
+      for (let i = 0; i < n; i++) {
+        o.push(f((i + 0.5) / n, i));
+        if (i % 3 === 2) yield;
+      }
+      return o;
+    }
+    /* фильтр по кольцу, блоками */
+    function* pass(d, [b0, b1, b2, a1, a2]) {
+      let x1 = 0,
+        x2 = 0,
+        y1 = 0,
+        y2 = 0;
+      const run = (i, e, w) => {
+        for (; i < e; i++) {
+          const x = d[i],
+            y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+          ((x2 = x1), (x1 = x), (y2 = y1), (y1 = y));
+          if (w) d[i] = y;
         }
-        for (let i = 0; i < k; i++) {
-          if (!(i & 31)) fq = 33 + 7 * V(i);
-          ph += fq / sr;
-          /* прилипла — сорвалась: пила с мягким фронтом */
+      };
+      run(max(0, d.length - 4000), d.length, 0);
+      yield* part(d.length, (a, b) => run(a, b, 1));
+    }
+    const addTo = (o, x, at, g) => {
+      const n = min(x.length, o.length - at);
+      for (let i = 0; i < n; i++) o[at + i] += x[i] * g;
+    };
+    const ringTo = (A, Z, b, j, v, h, e) => {
+      const L = A.length,
+        m = ((b.length - 2) / v) | 0;
+      for (let c = 0, u = 0; c < m; c++, u += v) {
+        const z = u | 0,
+          y = b[z] + (b[z + 1] - b[z]) * (u - z);
+        A[j] += y * h;
+        Z[j] += y * e;
+        if (++j === L) j = 0;
+      }
+    };
+    /* россыпь по кольцу: n звуков из набора K ложатся в пару каналов на случайные места. Сила — по степенному закону pw:
+     много слабых, мало крупных; q — тон, w — разброс по сторонам, k — во сколько раз частота набора выше частоты кольца */
+    function* strew([A, Z], K, n, r, { g = 1, pw = 3, lo = 0.05, q = [0.8, 1.25], w = 0.8, k = 1 } = {}) {
+      for (let i = 0, done = 0; i < n; i++) {
+        const b = K[r.i(K.length)],
+          v = r.r(q[0], q[1]) * k,
+          x = r.s(w),
+          a = g * max(lo, pow(r(), pw));
+        ringTo(A, Z, b, (r() * A.length) | 0, v, a * sqrt(1 - x), a * sqrt(1 + x));
+        if ((done += b.length / v) > 6e4) {
+          done = 0;
+          yield;
+        }
+      }
+    }
+    /* живая громкость петли: W — [сколько волн в секунду, размах] */
+    function* sway(d, sr, r, W) {
+      const n = d.length,
+        K = W.map(([hz, a]) => [drift(n, max(3, ((hz * n) / sr) | 0), r), a]),
+        at = i => {
+          let g = 1;
+          for (const [f, a] of K) g += f(i % n) * a;
+          return g;
+        };
+      yield* part(n, (i, b) => {
+        for (let g = at(i); i < b; i += 32) {
+          const m = min(b, i + 32),
+            e = at(m),
+            s = (e - g) / 32;
+          for (let j = i; j < m; j++, g += s) d[j] *= g > 0 ? g : 0;
+          g = e;
+        }
+      });
+    }
+    /* свои тона тонкого листа: n штук от lo до hi, низ звучит t секунд, верх короче; tau глушит всё выше 1/(2π·tau) */
+    const tin = (r, n, lo, hi, t, tau) =>
+      many(n, (u, i) => {
+        const f = lo * pow(hi / lo, (i + r()) / n);
+        return [f, t * pow(lo / f, 0.6) * r.r(0.7, 1.3), ((r() < 0.5 ? -1 : 1) * r.r(0.4, 1)) / sqrt(1 + (TAU * f * tau) ** 2)];
+      });
+    /* шлепок воды: короткий шум, гаснет за k отсчётов */
+    const slap = (d, r, i0, g, k) => {
+      for (let i = 0; i < k * 6 && i0 + i < d.length; i++) d[i0 + i] += r.s(g) * exp(-i / k) * min(1, (i + 1) / 3);
+    };
+    /* пузырёк лопнул: тон ползёт вверх и гаснет */
+    const blip = (d, sr, t, f, T, g, up = 0.5) => {
+      const s = (t * sr) | 0,
+        n = min((T * sr) | 0, d.length - s);
+      for (let i = 0, p = 0; i < n; i++) {
+        p += ((TAU * f) / sr) * (1 + (up * i) / n);
+        d[s + i] += sin(p) * g * exp((-5 * i) / n) * min(1, i / 12);
+      }
+    };
+    const pairOf = (sec, sr) => [new Float32Array((sec * sr) | 0), new Float32Array((sec * sr) | 0)];
+    /* готовая петля: ровная громкость, редкие острые пики сглажены */
+    function* keep(k, A, sr, rms = 0.1) {
+      const n = A[0].length;
+      let e = 1e-9;
+      yield* part(n, (a, b) => {
+        for (const d of A) for (let i = a; i < b; i += 2) e += d[i] * d[i];
+      });
+      const g = rms / sqrt(e / n),
+        o = stereo(new Float32Array(n), new Float32Array(1), sr);
+      yield;
+      for (const c of [0, 1]) {
+        const d = A[c],
+          y = o.getChannelData(c);
+        yield* part(n, (a, b) => {
+          for (let i = a; i < b; i++) {
+            const x = d[i] * g,
+              m = abs(x);
+            y[i] = m < 0.35 ? x : sign(x) * (0.35 + 0.35 * Math.tanh((m - 0.35) / 0.35));
+          }
+        });
+      }
+      AU.loops[k] = o;
+    }
+    /* привести пару каналов к одной громкости */
+    function* even(A, rms) {
+      let e = 1e-9;
+      for (const d of A)
+        yield* part(d.length, (i, b) => {
+          for (; i < b; i++) e += d[i] * d[i];
+        });
+      const g = rms / sqrt(e / (2 * A[0].length));
+      for (const d of A)
+        yield* part(d.length, (i, b) => {
+          for (; i < b; i++) d[i] *= g;
+        });
+    }
+    /* шум на два уха: полосы K по очереди */
+    function* airy(sec, sr, seed, K) {
+      const A = pairOf(sec, sr);
+      for (const d of A) {
+        yield* part(d.length, (a, b) => d.set(hiss(b - a, (seed += 7919)), a));
+        for (const [t, f, q, db] of K) yield* pass(d, bq(t, f, q, db, sr));
+      }
+      return A;
+    }
+    const soon = k => () => (ENV.rn > 0 ? 4 : (WX[ENV.wx] || 0).rn ? 2 : 0) * k + 0.1 * k;
+
+    /* дождь по крыше: тонкая жесть с обивкой изнутри. Крупная капля бьёт ниже и дольше */
+    plan(soon(1), function* () {
+      const r = RNG(1901),
+        sr = 24000,
+        K = yield* few(18, u => {
+          const d = new Float32Array((0.12 * sr) | 0),
+            M = tin(r, 7, lerp(560, 165, u) * r.r(0.85, 1.2), lerp(4400, 2600, u), lerp(0.04, 0.1, u), lerp(0.00006, 0.0003, u));
+          modal(d, 0.0003, M, lerp(0.0002, 0.0009, u), 1, sr);
+          slap(d, r, 8, lerp(0.35, 0.22, u), lerp(16, 40, u));
+          level(d, { pk: 1 });
+          return d;
+        });
+      AU.S.tap = K.map(d => stereo(d, d, sr));
+      yield;
+      const A = pairOf(5.9, sr);
+      yield* strew(A, K, 218, r, { pw: 2.6, lo: 0.06, q: [0.75, 1.35] });
+      yield* strew(A, K.slice(0, 8), 420, r, { g: 0.16, pw: 1.5, q: [1.1, 1.9], w: 0.9 });
+      yield* keep('roofA', A, sr);
+      yield;
+      /* ливень: удары сливаются в рокот, листы крыши гудят низом */
+      const B = pairOf(4.7, sr),
+        [W, V] = yield* airy(4.7, sr, 1907, []);
+      for (const [f, q, g] of [
+        [64, 1.1, 1],
+        [112, 1.3, 1.1],
+        [185, 1.4, 0.95],
+        [310, 1.2, 0.75],
+        [560, 0.9, 0.55],
+        [1150, 0.7, 0.36],
+        [2500, 0.6, 0.17],
+      ])
+        for (const [i, x] of [W, V].entries()) {
+          const y = x.slice();
+          yield* pass(y, bq('bp', f * (i ? 1.05 : 0.96), q, 0, sr));
+          addTo(B[i], y, 0, g * sqrt((q * 900) / f));
+        }
+      yield* even(B, 0.1);
+      for (const d of B)
+        yield* sway(d, sr, r, [
+          [38, 0.42],
+          [9, 0.16],
+          [0.8, 0.12],
+        ]);
+      yield* strew(B, K, 480, r, { g: 0.62, pw: 2.4, q: [0.7, 1.3], w: 0.9 });
+      yield* keep('roofB', B, sr);
+    });
+
+    /* капли по лобовому стеклу: короткий звонкий щелчок и слабый толчок толстого стекла */
+    plan(soon(0.9), function* () {
+      const r = RNG(1913),
+        sr = 32000,
+        K = yield* few(14, u => {
+          const d = new Float32Array((0.05 * sr) | 0);
+          modal(d, 0.0002, tin(r, 6, lerp(1900, 900, u) * r.r(0.85, 1.15), 7600, lerp(0.013, 0.03, u), 0.00002), 0.00008, 1, sr);
+          modal(d, 0.0002, [[r.r(190, 330), 0.035, lerp(0.25, 0.8, u)]], 0.0012, 1, sr);
+          slap(d, r, 5, 0.5, lerp(12, 34, u));
+          level(d, { pk: 1 });
+          return d;
+        }),
+        A = pairOf(5.1, sr);
+      AU.S.tick = K.map(d => stereo(d, d, sr));
+      yield;
+      yield* strew(A, K, 230, r, { pw: 2.8, lo: 0.05, w: 0.9 });
+      yield* strew(A, K, 720, r, { g: 0.15, pw: 1.2, q: [1.2, 2.1], w: 0.95 });
+      yield* keep('glass', A, sr);
+    });
+
+    /* дождь снаружи: листва и дорога шумят широко и мягко, рядом шлёпают отдельные капли */
+    plan(soon(0.8), function* () {
+      const r = RNG(1931),
+        sr = 32000,
+        L = yield* airy(5.7, sr, 1931, [
+          ['hp', 620, 0.5, 0],
+          ['pk', 3100, 0.7, 3],
+          ['lp', 7600, 0.5, 0],
+        ]),
+        low = yield* airy(5.7, sr, 1933, [
+          ['lp', 620, 0.5, 0],
+          ['hp', 130, 0.6, 0],
+        ]),
+        T = yield* few(12, u => {
+          const d = new Float32Array(560);
+          slap(d, r, 0, 1, lerp(28, 90, u));
+          filt(d, bq('bp', lerp(5200, 1900, u), 0.9, 0, sr));
+          level(d, { pk: 1 });
+          return d;
+        });
+      AU.S.leafy = T;
+      for (const d of L) {
+        yield* sway(d, sr, r, [
+          [420, 0.5],
+          [6, 0.12],
+          [0.6, 0.1],
+        ]);
+      }
+      yield* even(L, 0.1);
+      yield* even(low, 0.05);
+      for (const c of [0, 1]) addTo(L[c], low[c], 0, 1);
+      yield;
+      yield* strew(L, T, 1400, r, { g: 0.5, pw: 2, q: [0.7, 1.5], w: 0.95 });
+      yield* keep('leaf', L, sr);
+      yield;
+      /* ближние: по гравию — короткий шлепок с крошкой, по воде — пузырёк */
+      const s2 = 24000,
+        K = yield* few(16, (u, i) => {
+          const d = new Float32Array((0.17 * s2) | 0);
+          if (i % 4 === 1) {
+            slap(d, r, 0, 0.6, 16);
+            for (let k = 1 + r.i(2); k; k--) blip(d, s2, r.r(0.002, 0.03), 620 * pow(4.2, r()), r.r(0.03, 0.07), r.r(0.2, 0.5), r.r(0.2, 0.55));
+          } else {
+            slap(d, r, 0, 1, lerp(50, 150, u));
+            filt(d, bq('bp', r.r(1500, 3400), 0.6, 0, s2));
+            modal(d, 0.0004, [[r.r(150, 300), 0.05, 0.35]], 0.002, 1, s2);
+            for (let k = 5; k; k--) slap(d, r, (r.r(0.006, 0.06) * s2) | 0, 0.12, 9);
+          }
+          level(d, { pk: 1 });
+          return d;
+        }),
+        N = pairOf(6.9, s2);
+      AU.S.splat = K.map(d => stereo(d, d, s2));
+      yield* strew(
+        N,
+        K.filter((_, i) => i % 4 !== 1),
+        190,
+        r,
+        { pw: 1.6, lo: 0.1, w: 0.95, q: [0.7, 1.4] },
+      );
+      yield* keep('near', N, s2, 0.06);
+      yield;
+      /* капель с веток: крупная капля и отзвук леса */
+      AU.S.plip = [];
+      for (let k = 0; k < 7; k++) {
+        const d = new Float32Array((0.2 * s2) | 0);
+        d.set(K[k * 2]);
+        if (k < 3) blip(d, s2, 0.004, r.r(700, 1400), 0.09, 0.45, 0.3);
+        const [a, b] = yield* glade(d, s2, r, 0.25, 0.5);
+        level(a, { pk: 0.9 }, b);
+        AU.S.plip.push(stereo(a, b, s2));
+      }
+    });
+
+    /* мокрая дорога: вода шипит под шинами, грязь чавкает — подошва присасывается и отрывается */
+    plan(soon(0.7), function* () {
+      const r = RNG(1951),
+        sr = 32000,
+        T = yield* few(8, u => {
+          const d = new Float32Array(420);
+          slap(d, r, 0, 1, lerp(14, 60, u));
+          filt(d, bq('hp', lerp(3000, 1200, u), 0.7, 0, sr));
+          level(d, { pk: 1 });
+          return d;
+        }),
+        A = yield* airy(4.3, sr, 1951, [
+          ['hp', 900, 0.6, 0],
+          ['pk', 3300, 0.7, 4],
+          ['lp', 9000, 0.6, 0],
+        ]);
+      for (const d of A) {
+        yield* sway(d, sr, r, [
+          [31, 0.36],
+          [90, 0.3],
+          [3.5, 0.18],
+        ]);
+        yield;
+      }
+      yield* even(A, 0.1);
+      yield* strew(A, T, 660, r, { g: 0.75, pw: 2.2, q: [0.7, 1.4], w: 0.9 });
+      yield* keep('spray', A, sr);
+      yield;
+      const K = [];
+      for (let k = 0; k < 11; k++) {
+        const d = buf(0.2),
+          t = r.r(0.035, 0.11),
+          f0 = r.r(230, 420),
+          f1 = r.r(700, 1500);
+        jet(
+          d,
+          r,
+          0.001,
+          t + 0.012,
+          u => lerp(f0, f1, (u / t) ** 2),
+          r.r(2.5, 5),
+          u => pow(sat(u / t), 1.4) * sat((t + 0.01 - u) / 0.008),
+          0.35,
+        );
+        jet(
+          d,
+          r,
+          t * 0.6,
+          t * 0.6,
+          () => 2600,
+          0.8,
+          u => 0.3 * sat(u / 0.01) * exp(-u / 0.025),
+        );
+        blip(d, SR, t, r.r(300, 760), r.r(0.03, 0.06), 0.55, r.r(0.3, 0.8));
+        level(d, { pk: 1 });
+        K.push(d);
+        yield;
+      }
+      const B = pairOf(6.3, 24000);
+      yield* strew(B, K, 84, r, { pw: 1.2, lo: 0.15, w: 0.7, q: [0.65, 1.25], k: SR / 24000 });
+      yield* keep('slurp', B, 24000);
+    });
+
+    /* моторчик с червяком: гул якоря, щётки коллектора, лёгкая неровность хода */
+    function* motor(r) {
+      const n = 22050 * 3,
+        m = new Float32Array(n),
+        H = wave([
+          [2, 0.5],
+          [3, 0.3, 1],
+          [5, 0.16, 2],
+          [15, 0.03, 1],
+          [16, 0.12],
+          [17, 0.03],
+          [32, 0.05],
+        ]),
+        J = drift(n, 24, r),
+        A = drift(n, 54, r);
+      yield* part(
+        n,
+        (i, e) => {
+          for (let j = 0, a = 1, z = 0; i < e; i++) {
+            if (!(i & 31)) ((j = J(i) * 0.25), (a = 1 + 0.2 * A(i)));
+            z = lerp(z, r.s(1), 0.25);
+            m[i] = a * (H[(((56 * i) / 22050 + j + 4) * 2048) & 2047] + z * 0.22);
+          }
+        },
+        16384,
+      );
+      level(m, { rms: 0.2 });
+      return m;
+    }
+    /* кромка прилипла — сорвалась: пила с мягким фронтом */
+    function* stick(L, R, r) {
+      const n = L.length,
+        V = drift(n, 110, r);
+      let ph = 0,
+        f = 0;
+      yield* part(n, (i, e) => {
+        for (; i < e; i++) {
+          if (!(i & 31)) f = 33 + 7 * V(i);
+          ph += f / 22050;
           const s = ph - (ph | 0),
             c = 0.62 + 0.75 * (s < 0.2 ? s * 5 : (1 - s) * 1.25);
           L[i] *= c;
           R[i] *= 0.35 + 0.65 * c;
         }
-        for (let i = 0; i < 900; i++) {
-          const s = r.i(k),
-            g = pow(r(), 3) * 1.1,
-            l = r.r(8, 40);
-          for (let u = 0; u < l * 4; u++) {
-            const y = g * exp(-u / l) * r.s(1);
-            L[(s + u) % k] += y;
-            R[(s + u) % k] += y * 0.6;
+      });
+    }
+    /* кромка поёт: тон гуляет и срывается */
+    function* sing(r) {
+      const n = (22050 * 2.9) | 0,
+        d = new Float32Array(n),
+        Y = wave([
+          [1, 1],
+          [2, 0.55, 1],
+          [3, 0.4, 2],
+          [4, 0.2],
+          [5, 0.14, 1],
+          [7, 0.07],
+        ]),
+        F = drift(n, 34, r),
+        G = drift(n, 85, r),
+        D = drift(n, 500, r);
+      let p = 0;
+      yield* part(
+        n,
+        (i, e) => {
+          for (; i < e; i++) {
+            p += (820 * (1 + 0.09 * F(i) + 0.02 * D(i))) / 22050;
+            d[i] = Y[(p * 2048) & 2047] * max(0, 0.35 + 0.9 * G(i)) * (1 + 0.4 * D((i + 977) % n));
           }
-        }
+        },
+        8192,
+      );
+      seam(d, n, 700);
+      level(d, { rms: 0.1 });
+      return d.subarray(0, n - 700);
+    }
+    /* ── Дворники ──
+     Угол, скорость и воду на стекле ведёт раздел 14 (GLS). Мокрая резина шуршит, по подсохшему стеклу цепляется и поскрипывает. */
+    plan(
+      () => (GLS.t >= 0 ? 5 : ENV.rn > 0 ? 3.5 : 0.6),
+      function* () {
+        const r = RNG(1801),
+          S = AU.S;
+        const m = yield* motor(r);
+        AU.loops.wmot = stereo(m, m, 22050);
+        yield;
+        /* вода под кромкой: мокрый шорох с рябью и мелкими брызгами */
+        const sr = 24000,
+          Q = yield* airy(3.7, sr, 1807, [
+            ['hp', 420, 0.6, 0],
+            ['pk', 1500, 0.6, 5],
+            ['lp', 7000, 0.5, 0],
+          ]),
+          T = many(6, u => {
+            const d = new Float32Array(300);
+            slap(d, r, 0, 1, lerp(12, 40, u));
+            return d;
+          });
+        for (const d of Q)
+          yield* sway(d, sr, r, [
+            [55, 0.22],
+            [170, 0.25],
+          ]);
+        yield* even(Q, 0.1);
+        yield* strew(Q, T, 260, r, { g: 0.35, pw: 2, w: 0.6 });
+        yield* keep('wsw', Q, sr);
+        yield;
+        /* почти сухо: шорох песчинок, кромка дрожит и прилипает */
+        const [L, R] = yield* airy(3.4, 22050, 1811, [
+          ['hp', 330, 0.7, 0],
+          ['pk', 780, 1.1, 8],
+          ['hs', 2400, 0.7, -11],
+        ]);
+        yield* stick(L, R, r);
         level(L, { rms: 0.2 }, R);
-        AU.loops = { ...AU.loops, wmot: stereo(m, m, 22050), wrub: stereo(L, R, sr) };
+        AU.loops.wrub = stereo(L, R, 22050);
+        yield;
+        /* скрип: кромка поёт, тон гуляет и срывается */
+        const sq = yield* sing(r);
+        AU.loops.wsq = stereo(sq, sq, 22050);
         yield;
         /* разворот: поводок упирается, кромка перекладывается на другую сторону */
         ((S.wtop = []), (S.wbot = []));
-        for (let q = 0; q < 4; q++)
+        for (let q = 0; q < 4; q++) {
           for (const key of ['wtop', 'wbot']) {
-            const o = buf(0.28),
+            const o = buf(0.26),
               e = new Float32Array(o.length),
               b = key === 'wbot';
             for (let i = 0; i < 4; i++) tap(e, 0.002 + i * r.r(0.004, 0.006), 0.004, 0.1 + 0.08 * i);
@@ -16772,6 +17225,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               1,
               r,
             );
+            yield;
             jet(
               o,
               r,
@@ -16782,45 +17236,723 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               t => 0.12 * sat(t / 0.012) * exp(-max(0, t - 0.014) / 0.016),
               0.4,
             );
+            yield;
             filt(o, bq('hp', 50));
             level(tail(o, 0.06), { pk: 0.9 });
             S[key].push(stereo(o));
+            yield;
           }
-        yield;
+        }
       },
+    );
+    SND.push({
+      *prep() {},
       wire(n) {
         const b = n.grp('wipers', 'cab');
-        this.mF = n.fl('lowpass', 1500, 0.5, b);
-        this.m = n.loop(AU.loops.wmot, this.mF);
-        this.rF = n.fl('bandpass', 900, 0.45, b);
-        this.r = n.g(0, this.rF);
-        /* редкий скрип: кромка поёт на подсохшем стекле */
-        this.sF = n.fl('bandpass', 1150, 14, b);
-        this.s = n.g(0, this.sF);
-        const l = n.loop(AU.loops.wrub, this.r, { v: 1 });
-        l.v.connect(this.s);
-        this.l = l.s;
+        this.pan = n.pan(0, b);
+        this.m = player(n.c, 'wmot', n.fl('lowpass', 1500, 0.5, b));
+        this.wF = n.fl('bandpass', 1400, 0.45, this.pan);
+        this.w = player(n.c, 'wsw', this.wF);
+        this.rF = n.fl('bandpass', 900, 0.45, this.pan);
+        this.r = player(n.c, 'wrub', this.rF);
+        this.s = player(n.c, 'wsq', this.pan);
+        this.a = this.d = this.wet = this.sq = 0;
+        this.k = 1;
       },
       tick(p, set) {
-        const w = p.wipe,
-          go = w >= 0,
-          s = go ? abs(sin(w * TAU)) : 0,
-          up = w < 0.5,
-          w0 = this.w ?? -1;
-        this.w = w;
-        if (go && w0 < 0) this.dry = 0.3;
-        if (go && w0 >= 0 && (w < w0 || (w >= 0.5 && w0 < 0.5))) {
-          const top = w >= 0.5;
-          hit('wipers', top ? 'wtop' : 'wbot', { v: top ? 0.12 : 0.2, bus: 'cab', vary: 0.08, pan: top ? -0.25 : 0.1 });
-          this.dry = rnd0();
-        } else if (!go && w0 >= 0) hit('wipers', 'wbot', { v: 0.2, bus: 'cab', pan: 0.1 });
-        set(this.m.v.gain, go ? 0.022 + 0.01 * s : 0, go ? 0.05 : 0.09);
-        set(this.m.s.playbackRate, go ? 0.86 + 0.16 * s - (up ? 0.03 : 0) : 0.5, 0.06);
-        set(this.r.gain, s * (up ? 0.1 : 0.08) * (0.8 + 0.4 * (this.dry ?? 0.5)), 0.025);
-        set(this.l.playbackRate, 0.6 + 0.55 * s, 0.04);
-        set(this.rF.frequency, 430 + 750 * s + (up ? 90 : 0), 0.04);
-        set(this.s.gain, s * s * max(0, (this.dry ?? 0) - 0.45) * 0.28, 0.05);
-        set(this.sF.frequency, 850 + 420 * s, 0.05);
+        const G = GLS,
+          dt = p.dt,
+          go = p.wipe >= 0,
+          w = go ? (G.spd ?? (G.ang - this.a) / dt) : 0,
+          x = sat(abs(w) / 6.5),
+          up = w > 0,
+          c = cos(G.ang);
+        this.a = G.ang;
+        /* мокнет стекло сразу, сохнет не сразу */
+        const f = smooth(0.02, 0.18, G.film ?? ENV.rn);
+        this.wet = damp(this.wet, f, f > this.wet ? 9 : 0.9, dt);
+        const wet = this.wet,
+          dry = 1 - wet;
+        /* скорость сменила знак — это край взмаха */
+        const turn = go && this.d && w * this.d < 0;
+        if (turn || (!go && this.d)) {
+          const top = go && !up;
+          hit('wipers', top ? 'wtop' : 'wbot', {
+            v: (top ? 0.075 : go ? 0.1 : 0.17) * (0.75 + 0.4 * dry + 0.3 * rnd0()),
+            rate: top ? 1.08 : 0.98,
+            lp: top ? 2200 : 3200,
+            bus: 'cab',
+            pan: 0.3 * c,
+            vary: 0.08,
+          });
+          this.k = 0.82 + 0.3 * rnd0();
+          /* поёт не каждый взмах */
+          this.sq = rnd0() < 0.7 ? 0.35 + 0.65 * rnd0() : 0;
+        }
+        this.d = go ? (w ? sign(w) : this.d) : 0;
+        set(this.pan.pan ?? this.pan.gain, this.pan.pan ? 0.35 * c : 1, 0.05);
+        this.m.run(set, dt, go ? 0.02 + 0.014 * x : 0, 0.84 + 0.2 * x - (up ? 0.03 : 0) - 0.05 * dry, 0.06);
+        this.w.run(set, dt, pow(x, 1.25) * wet * (up ? 0.46 : 0.36) * this.k, 0.8 + 0.4 * x, 0.03);
+        set(this.wF.frequency, (up ? 950 : 720) + (up ? 1500 : 1050) * x, 0.04);
+        this.r.run(set, dt, x * (0.035 + 0.115 * dry) * this.k, 0.62 + 0.5 * x, 0.03);
+        set(this.rF.frequency, 430 + 750 * x + (up ? 90 : 0), 0.04);
+        this.s.run(set, dt, pow(x, 0.7) * smooth(0.45, 0.95, dry) * this.sq * 0.13, 0.72 + 0.5 * x, 0.04);
+      },
+    });
+
+    /* лес отвечает: прямой звук и россыпь отзвуков от стволов, поздние глуше. far 0…1 — насколько источник далеко */
+    function* glade(d, sr, r, far, sec = 1.1) {
+      const m = d.length,
+        n = m + ((sec * sr) | 0),
+        A = filt(d.slice(), bq('lp', lerp(6500, 2800, far), 0.6, 0, sr));
+      yield;
+      const Z = filt(A.slice(), bq('lp', lerp(3400, 1500, far), 0.6, 0, sr)),
+        o = [new Float32Array(n), new Float32Array(n)];
+      yield;
+      for (const y of o) {
+        addTo(y, d, 0, 1 - 0.6 * far);
+        addTo(y, A, 0, 0.45 * far);
+        for (let k = 0; k < 40; k++) {
+          const t = 0.016 + sec * 0.9 * pow(r(), 1.7),
+            X = t < 0.2 ? A : Z,
+            g = r.s(0.13 + 0.15 * far) * exp((-t * 3.2) / sec);
+          addTo(y, X, (t * sr) | 0, g);
+          if (k % 8 === 7) yield;
+        }
+        for (let i = 1; i < 2000; i++) y[n - i] *= i / 2000;
+      }
+      return o;
+    }
+    /* голос: чистый тон по кривым частоты f(u) и силы a(u), u — доля длины; h — примесь обертона */
+    const pipe = (d, sr, t, T, f, a, h = 0.06) => {
+      const s = (t * sr) | 0,
+        n = min((T * sr) | 0, d.length - s);
+      for (let i = 0, p = 0; i < n; i++) {
+        const u = i / n;
+        p += (TAU * f(u)) / sr;
+        d[s + i] += (sin(p) + h * sin(2 * p)) * a(u);
+      }
+    };
+    const hump =
+      (g, a = 0.15, b = 0.35) =>
+      u =>
+        g * sat(u / a) * sat((1 - u) / b);
+    /* птицы: каждая функция рисует одну песню в d и возвращает её длину, с */
+    const BIRD = {
+      /* зяблик: раскатистая трель сверху вниз и росчерк в конце */
+      finch: [
+        22050,
+        3,
+        0.45,
+        3,
+        function* (d, sr, r) {
+          const f = r.r(5500, 6500);
+          let t = 0.02,
+            g = 0.35;
+          for (const [n, dt, T, hi, lo] of [
+            [5 + r.i(3), 0.118, 0.066, 1, 0.56],
+            [4 + r.i(3), 0.098, 0.058, 0.84, 0.46],
+            [4 + r.i(3), 0.083, 0.052, 0.67, 0.37],
+          ])
+            for (let k = 0; k < n; k++, t += dt * r.r(0.97, 1.03)) {
+              g = min(1, g + 0.05);
+              pipe(d, sr, t, T, u => f * (lo + (hi - lo) * (u < 0.14 ? 0.55 + 3.2 * u : pow((1 - u) / 0.86, 1.5))), hump(g, 0.12, 0.4), 0.02);
+              if (k % 3 === 2) yield;
+            }
+          t += 0.02;
+          pipe(d, sr, t, 0.075, u => lerp(2500, 5300, u * u), hump(0.9), 0.03);
+          pipe(d, sr, t + 0.085, 0.1, u => lerp(5500, 2400, sqrt(u)), hump(1));
+          pipe(d, sr, t + 0.2, 0.13, u => 3100 + 900 * sin(u * 9), hump(0.8));
+          return t + 0.36;
+        },
+      ],
+      /* синица: «ти-та, ти-та» двумя чистыми тонами */
+      tit: [
+        22050,
+        3,
+        0.4,
+        3,
+        function* (d, sr, r) {
+          const f = r.r(3600, 4200),
+            q = r.r(1.27, 1.42),
+            T = r.r(0.3, 0.38),
+            n = 4 + r.i(4);
+          let t = 0.02;
+          for (let k = 0; k < n; k++, t += T) {
+            const g = 0.6 + 0.4 * sat(k / 2);
+            pipe(d, sr, t, 0.1, u => f * q * (1.03 - 0.03 * u), hump(g, 0.12, 0.3), 0);
+            pipe(d, sr, t + T * 0.42, 0.14, u => f * (1.05 - 0.06 * u), hump(g * 0.9, 0.12, 0.35), 0.01);
+            if (k & 1) yield;
+          }
+          return t;
+        },
+      ],
+      /* кукушка: терция вниз, глухо и далеко */
+      cuckoo: [
+        11025,
+        2,
+        0.95,
+        0.75,
+        function* (d, sr, r) {
+          const f = r.r(640, 700);
+          pipe(d, sr, 0.02, 0.17, u => f * (0.97 + 0.05 * sin(u * 3)), hump(0.85, 0.2, 0.4), 0.05);
+          pipe(d, sr, 0.36, 0.27, u => f * 0.81 * (1.01 - 0.03 * u), hump(1, 0.16, 0.5), 0.05);
+          return 0.68;
+        },
+      ],
+      /* певчий дрозд: каждое коленце повторяет два-четыре раза */
+      thrush: [
+        22050,
+        7,
+        0.4,
+        2.3,
+        function* (d, sr, r) {
+          const n = 2 + r.i(3),
+            S = many(1 + r.i(3), () => [r.r(1900, 3700), r.r(0.7, 1.45), r.r(0.055, 0.15), r() < 0.3 ? r.r(55, 90) : 0]);
+          let t = 0.02;
+          for (let k = 0; k < n; k++, t += r.r(0.09, 0.14))
+            for (const [f, q, T, w] of S) {
+              pipe(d, sr, t, T, u => f * lerp(1, q, u * u * (3 - 2 * u)) * (1 + (w ? 0.07 * sin(TAU * w * u * T) : 0)), hump(0.9, 0.15, 0.3), 0.08);
+              t += T + 0.025;
+              yield;
+            }
+          return t;
+        },
+      ],
+      /* неясыть: долгое «ууу», пауза и дрожащий ответ */
+      owl: [
+        11025,
+        2,
+        0.85,
+        4.7,
+        function* (d, sr, r) {
+          const f = r.r(700, 790);
+          pipe(d, sr, 0.03, 0.75, u => f * (0.94 + 0.1 * sin(u * 2.6)), hump(0.8, 0.2, 0.45), 0.07);
+          yield;
+          const a = hump(1, 0.1, 0.4);
+          pipe(d, sr, 2.4, 0.13, () => f * 0.95, hump(0.45), 0.07);
+          pipe(
+            d,
+            sr,
+            2.75,
+            1.5,
+            u => f * (0.96 + 0.1 * sin(u * 2.8)),
+            u => a(u) * (0.62 + 0.38 * sin(TAU * (13 * u - 3 * u * u))),
+            0.07,
+          );
+          return 4.35;
+        },
+      ],
+    };
+    /* когда какая птица нужна */
+    const HOUR = () => {
+      const e = ENV.el,
+        am = ENV.h < 12;
+      return e < -7 ? 'night' : am ? (e < 9 ? 'dawn' : 'day') : e < 11 ? 'eve' : 'day';
+    };
+    const FOLK = {
+      /* кто поёт: вид и сколько секунд молчит между песнями */
+      dawn: [
+        ['finch', 5],
+        ['thrush', 1.6],
+        ['tit', 6],
+        ['finch', 7],
+        ['thrush', 2.2],
+        ['cuckoo', 26],
+        ['tit', 9],
+        ['finch', 9],
+      ],
+      day: [
+        ['finch', 13],
+        ['tit', 17],
+        ['finch', 24],
+        ['cuckoo', 48],
+      ],
+      eve: [
+        ['thrush', 2.4],
+        ['finch', 26],
+        ['thrush', 6],
+        ['cuckoo', 60],
+      ],
+      night: [['owl', 34]],
+    };
+    for (const k in BIRD)
+      plan(
+        () => (FOLK[HOUR()].some(s => s[0] === k) && ENV.rn < 0.05 ? 3 : 0.05),
+        function* () {
+          const [sr, n, far, sec, f] = BIRD[k],
+            r = RNG(2003 + k.length * 7);
+          const S = [];
+          for (let i = 0; i < n; i++) {
+            const d = new Float32Array((sec * sr) | 0),
+              T = yield* f(d, sr, r);
+            yield;
+            const [a, b] = yield* glade(d.slice(0, (T * sr) | 0), sr, r, far, 1.2);
+            level(a, { pk: 0.9 }, b);
+            yield;
+            S.push(stereo(a, b, sr));
+          }
+          AU.S[k] = S;
+        },
+      );
+    const chirr = ([A, Z], s, L, w, h, e) => {
+      for (let j = 0; j < L; j++) {
+        const y = sin(w * j) * sin((PI * j) / L),
+          i = (s + j) % A.length;
+        A[i] += y * h;
+        Z[i] += y * e;
+      }
+    };
+    /* сверчки: у каждого свой тон, свой ритм и своё место */
+    plan(
+      () => (ENV.el < 0 && ENV.rn < 0.05 ? 2.5 : 0.04),
+      function* () {
+        const r = RNG(2027),
+          sr = 22050,
+          A = pairOf(10.4, sr),
+          n = A[0].length;
+        for (let c = 0; c < 6; c++) {
+          const f = r.r(4100, 5200),
+            m = Math.round(10.4 / r.r(0.42, 0.8)),
+            P = 3 + r.i(2),
+            g = pow(r.r(0.3, 1), 2),
+            x = r.s(0.9);
+          for (let k = 0; k < m; k++) {
+            if (r() < 0.06) continue;
+            const t = ((k + r.s(0.09)) / m) * n + n;
+            for (let i = 0; i < P; i++) {
+              const a = g * (0.6 + 0.2 * i);
+              chirr(A, (t + i * 0.031 * sr) | 0, 0.017 * sr, (TAU * f) / sr, a * sqrt(1 - x), a * sqrt(1 + x));
+            }
+            if (k % 6 === 5) yield;
+          }
+          yield;
+        }
+        yield* keep('cricket', A, sr, 0.05);
+      },
+    );
+    /* ствол скрипит: волокна цепляются и срываются десятки раз в секунду, дерево подпевает */
+    plan(
+      () => (ENV.wd > 0.55 ? 1.5 : 0.03),
+      function* () {
+        const r = RNG(2039),
+          S = [];
+        for (let k = 0; k < 4; k++) {
+          const T = r.r(0.55, 1.35),
+            e = buf(T + 0.15),
+            o = new Float32Array(e.length),
+            f0 = r.r(24, 40),
+            f1 = r.r(55, 95);
+          for (let t = 0.004; t < T; ) {
+            const u = t / T;
+            tap(e, t, r.r(0.0007, 0.0018), sin(PI * pow(u, 0.7)) * r.r(0.45, 1));
+            t += r.r(0.85, 1.18) / lerp(f0, f1, sin(PI * u));
+          }
+          const v = r.r(0.85, 1.25);
+          for (const M of [
+            [215 * v, 0.09, 1],
+            [450 * v, 0.07, 0.85],
+            [790 * v, 0.05, 0.6],
+            [1390 * v, 0.035, 0.4],
+            [2350 * v, 0.02, 0.22],
+          ]) {
+            body(o, e, [M], 1, r);
+            yield;
+          }
+          filt(o, bq('lp', 5000));
+          yield;
+          filt(o, bq('hp', 130));
+          yield;
+          const h = new Float32Array(o.length >> 1);
+          for (let i = 0; i < h.length; i++) h[i] = o[2 * i];
+          yield;
+          const [a, b] = yield* glade(h, SR / 2, r, 0.5, 0.8);
+          level(a, { pk: 0.9 }, b);
+          S.push(stereo(a, b, SR / 2));
+        }
+        AU.S.creak = S;
+      },
+    );
+
+    /* ── Дождь: крыша и стекло слышны внутри, листва и дорога — снаружи ── */
+    SND.push({
+      air: 1,
+      *prep() {},
+      wire(n) {
+        const roof = n.grp('roof', 'str'),
+          glass = n.grp('glass', 'cab'),
+          sky = n.grp('rain', 'sky');
+        this.rF = n.fl('lowpass', 2600, 0.5, roof);
+        this.rA = player(n.c, 'roofA', this.rF);
+        this.rA2 = player(n.c, 'roofA', this.rF);
+        this.rB = player(n.c, 'roofB', this.rF);
+        this.gF = n.fl('highshelf', 2600, 0.7, n.fl('highpass', 480, 0.6, glass), -6);
+        this.gA = player(n.c, 'glass', this.gF);
+        this.gB = player(n.c, 'glass', this.gF);
+        this.lF = n.fl('lowpass', 7000, 0.5, sky);
+        this.lf = player(n.c, 'leaf', this.lF);
+        this.nr = player(n.c, 'near', sky);
+        this.tn = player(n.c, 'roofA', n.fl('highpass', 800, 0.6, sky));
+        this.br = this.w = 0;
+      },
+      tick(p, set) {
+        const E = ENV,
+          { inside, v, dt } = p,
+          sp = sat(v / 33),
+          rn = E.rn,
+          /* порывы прижимают дождь волнами */
+          w = rn * (1 + 0.35 * E.wd * (WIND.g - 0.5)),
+          heavy = smooth(0.35, 1, rn),
+          some = smooth(0.02, 0.4, rn);
+        /* вода на ветках: набирается за минуту дождя, после него капает ещё десятки секунд */
+        this.br = damp(this.br, rn > 0.12 ? 1 : 0, rn > 0.12 ? 0.25 : 0.035, dt);
+        const a = inside ? 1 : 0,
+          hush = 1 - 0.45 * smooth(3, 24, v);
+        this.rA.run(set, dt, a * some * (0.43 - 0.14 * heavy) * (0.7 + 0.5 * w), 0.96, 0.15);
+        this.rA2.run(set, dt, a * smooth(0.18, 0.7, rn) * 0.29, 1.13, 0.15);
+        this.rB.run(set, dt, a * pow(heavy, 1.2) * (0.55 + 0.5 * w) * 0.6, 0.97 + 0.05 * WIND.g, 0.15);
+        set(this.rF.frequency, 1900 + 1700 * rn, 0.2);
+        /* встречный поток: по стеклу бьёт чаще, сильнее и звонче */
+        const gl = a * pow(some, 0.8) * (0.3 + 0.7 * rn) * (0.47 + 0.24 * pow(sp, 1.2));
+        this.gA.run(set, dt, gl * 0.6, 0.94 + 0.2 * sp, 0.12);
+        this.gB.run(set, dt, gl * smooth(0.1, 0.6, sp + 0.35 * heavy) * 0.55, 1.12 + 0.3 * sp, 0.12);
+        set(this.gF.gain, -4 + 5 * sp, 0.15);
+        this.lf.run(set, dt, pow(rn, 0.8) * (0.55 + 0.28 * w) * 0.42 * hush, 0.93 + 0.1 * WIND.g, 0.2);
+        set(this.lF.frequency, 4200 + 4200 * rn, 0.2);
+        this.nr.run(set, dt, some * (0.35 + 0.65 * rn) * (inside ? 0.12 : 0.44) * hush, 1, 0.2);
+        this.tn.run(set, dt, inside ? 0 : some * 0.12 * (1 - smooth(2, 10, v)), 1.05, 0.2);
+        /* отдельные капли: первые перед дождём, крупные по стеклу и капель с веток после него */
+        const first = 24 * rn * (1 - smooth(0.06, 0.3, rn)),
+          drip = this.br * (1 - 0.75 * some) + 0.12 * E.fg * (1 - some),
+          one = k => rnd0() < k * dt;
+        if (inside) {
+          if (one(first * 0.8))
+            hit('roof', 'tap', { v: 0.03 + 0.14 * pow(rnd0(), 2.5), rate: 0.8 + 0.5 * rnd0(), pan: rnd0() * 1.4 - 0.7, lp: 2600, bus: 'str' });
+          if (one(drip * 1.5 * (1 - 0.6 * sp)))
+            hit('roof', 'tap', { v: 0.09 + 0.22 * pow(rnd0(), 2), rate: 0.62 + 0.3 * rnd0(), pan: rnd0() * 1.4 - 0.7, lp: 2200, bus: 'str' });
+          if (one(first * 0.4) || (AU.hits && one(min(9, AU.hits * 5))))
+            hit('glass', 'tick', {
+              v: (0.03 + 0.2 * pow(rnd0(), 3)) * (0.7 + 0.9 * sp),
+              rate: 0.9 + 0.3 * rnd0() + 0.2 * sp,
+              pan: rnd0() * 1.6 - 0.8,
+              lp: 5200 + 9000 * sp,
+              bus: 'cab',
+            });
+        } else {
+          if (one(first * 0.7 + 3.4 * some * (1 - smooth(4, 14, v)))) {
+            const i = (rnd0() * 16) | 0;
+            hit('rain', 'splat', {
+              i: i % 4 === 1 && rnd0() > 0.25 + E.pud ? i + 1 : i,
+              v: 0.02 + 0.1 * pow(rnd0(), 2.5),
+              rate: 0.7 + 0.6 * rnd0(),
+              pan: rnd0() * 1.8 - 0.9,
+              lp: 3000 + 7000 * rnd0(),
+              bus: 'sky',
+            });
+          }
+          if (one(drip * 2.3 * hush))
+            hit('rain', 'plip', { v: 0.03 + 0.12 * pow(rnd0(), 2.2), rate: 0.75 + 0.55 * rnd0(), pan: rnd0() * 1.8 - 0.9, bus: 'sky' });
+        }
+        AU.hits = 0;
+      },
+    });
+
+    /* ── Лес: ветер в кронах, птицы, сверчки, скрип стволов ── */
+    SND.push({
+      air: 1,
+      *prep() {},
+      wire(n) {
+        const s = n.grp('forest', 'sky');
+        this.wF = n.fl('lowpass', 900, 0.4, n.fl('highpass', 230, 0.5, s)) /* низ оставлен грому */;
+        this.w = player(n.c, 'wind', this.wF);
+        this.hF = n.fl('bandpass', 2600, 0.4, s);
+        this.h = player(n.c, 'leaf', this.hF);
+        this.cr = player(n.c, 'cricket', n.fl('lowpass', 7000, 0.5, s));
+        this.calm = 1;
+        this.H = '';
+        this.g = 0.5;
+        this.t = 6;
+        this.B = [];
+      },
+      tick(p, set) {
+        const E = ENV,
+          { v, dt, inside } = p,
+          still = 1 - smooth(5, 15, v),
+          yaw = atan2(CAM.f[0], -CAM.f[2]),
+          wd = E.wd;
+        /* порыв доходит до крон с запозданием и стихает медленнее, чем налетел */
+        this.g = damp(this.g, WIND.g, WIND.g > this.g ? 1.6 : 0.7, dt);
+        const g = this.g,
+          a = pow(smooth(0.04, 1.05, wd), 1.25) * (0.3 + 0.95 * g * g) * (1 - 0.55 * smooth(6, 30, v));
+        this.w.run(set, dt, a * 1.05, 0.6 + 0.22 * g * wd, 0.25);
+        set(this.wF.frequency, 480 + 700 * wd + 1500 * g * wd, 0.25);
+        this.h.run(set, dt, a * (0.1 + 0.36 * g * wd), 0.5 + 0.12 * g, 0.25);
+        set(this.hF.frequency, 1700 + 1900 * g * wd, 0.25);
+        /* ненастье глушит всех; после дождя птицы смелеют не сразу */
+        const ok = (1 - smooth(0.01, 0.06, E.rn)) * (1 - smooth(0.1, 0.4, E.st)) * (1 - 0.8 * smooth(0.5, 0.9, wd)) * (1 - 0.5 * E.fg);
+        this.calm = damp(this.calm, ok, ok < this.calm ? 1.2 : 0.07, dt);
+        this.cr.run(set, dt, smooth(-1, -9, E.el) * this.calm * still * (inside ? 0.62 : 0.2), 1, 0.6);
+        const H = HOUR();
+        if (H !== this.H) {
+          this.H = H;
+          this.B = FOLK[H].map(([k, gap]) => ({ k, gap, t: 0.4 + rnd0() * gap, n: 0, q: 1, i: 0 }));
+          this.B.forEach(b => this.move(b));
+        }
+        if (this.calm > 0.35 && still > 0.05)
+          for (const b of this.B)
+            if ((b.t -= dt * (0.4 + 0.6 * this.calm)) < 0) {
+              const S = AU.S[b.k];
+              b.t = 1;
+              if (!S) continue;
+              const cuckoo = b.k === 'cuckoo';
+              if (b.n <= 0) b.n = cuckoo ? 4 + ((rnd0() * 7) | 0) : b.k === 'thrush' ? 3 + ((rnd0() * 6) | 0) : 1;
+              if (b.k === 'thrush') b.i = (rnd0() * S.length) | 0;
+              hit('birds', b.k, {
+                i: b.i % S.length,
+                v: b.v * this.calm * still * (inside ? 3 : 1) /* сквозь закрытые окна верх почти не проходит */,
+                rate: b.q,
+                pan: 0.85 * sin(b.az - yaw),
+                lp: lerp(11000, 3200, b.far),
+                bus: 'sky',
+                vary: 0.008,
+              });
+              /* кукушка держит счёт, дрозд — паузы между коленцами, остальные молчат дольше */
+              b.t =
+                --b.n > 0
+                  ? cuckoo
+                    ? 1.28
+                    : S[b.i % S.length].duration - 1.2 + 0.25 + 0.7 * rnd0()
+                  : S[b.i % S.length].duration + b.gap * (0.5 + rnd0());
+              if (b.n <= 0 && rnd0() < 0.35) this.move(b);
+            }
+        /* скрип стволов в сильный ветер, чаще на порыве */
+        if (wd > 0.55 && still > 0.2 && (this.t -= dt * wd * (0.4 + 1.2 * g)) < 0) {
+          this.t = 4 + 11 * rnd0();
+          hit('forest', 'creak', {
+            v: (0.05 + 0.13 * rnd0()) * still,
+            rate: 0.75 + 0.5 * rnd0(),
+            pan: rnd0() * 1.7 - 0.85,
+            lp: 1400 + 2600 * rnd0(),
+            bus: 'sky',
+          });
+        }
+      },
+      /* птица перелетела: другое место, дальность и голос */
+      move(b) {
+        b.az = rnd0() * TAU;
+        b.far = b.k === 'cuckoo' || b.k === 'owl' ? 0.6 + 0.4 * rnd0() : rnd0();
+        b.v = lerp(0.115, 0.03, b.far) * ({ cuckoo: 1.5, owl: 1.7, thrush: 0.5 }[b.k] || 0.85);
+        b.q = 0.94 + 0.12 * rnd0();
+        b.i = (rnd0() * 9) | 0;
+      },
+    });
+
+    /* ── Гром ──
+     Канал молнии — ломаная от земли до тучи и дальше вдоль неё. Каждое звено хлопает, до уха от него r/340 с: ближние звенья
+     складываются в разрыв, дальние — в раскаты. Поэтому удары не повторяются, а далёкий сам собой выходит глухим.
+     Звук считается, пока идёт: у ближайшей молнии на это есть больше секунды. */
+    /* ближний удар: сперва рвётся, как ткань, — щелчки всё чаще и громче; потом разрыв и обвал — ударные волны звеньев,
+     следующие ниже и слабее */
+    const crack = (sr, near, W, r) => {
+      const K = new Float32Array((1.9 * sr) | 0),
+        t1 = r.r(0.04, 0.3);
+      for (let t = 0; t < t1; ) {
+        const u = t / t1,
+          g = (0.06 + 0.5 * u * u) * r.r(0.15, 1) * (r() < 0.5 ? -1 : 1),
+          i = (t * sr) | 0;
+        K[i] += g;
+        K[i + 1] -= g * 0.55;
+        t += (0.0004 + 0.0055 * (1 - u) ** 2) * r.r(0.3, 1.7);
+      }
+      for (let k = 0; k < 54; k++) {
+        const u = k / 54,
+          i0 = ((t1 + 0.85 * pow(u, 1.8) * r.r(0.75, 1.25)) * sr) | 0,
+          tau = lerp(0.0007, 0.005, sqrt(u)) * r.r(0.6, 1.5) * sr,
+          g = (k ? exp(-u * 2.7) * r.r(0.2, 1) : 1.3) * (r() < 0.3 ? -1 : 1);
+        for (let i = 0; i < tau * 7 && i0 + i < K.length; i++) K[i0 + i] += g * (1 - i / tau) * exp(-i / tau) * min(1, (i + 1) / 2);
+      }
+      for (let i = (t1 * sr) | 0, a = 0.5, b = 0.2, p = exp(-1 / (0.055 * sr)), q = exp(-1 / (0.28 * sr)); i < K.length; i++, a *= p, b *= q)
+        K[i] += W[i] * (a + b);
+      filt(K, bq('lp', lerp(3500, 8200, near), 0.6, 0, sr));
+      for (let i = 1; i < 3000; i++) K[K.length - i] *= i / 3000;
+      level(K, { pk: near });
+      return K;
+    };
+    function* thunder(s) {
+      const { d } = s,
+        r = RNG((rnd0() * 1e9) | 0),
+        sr = d < 2400 ? 22050 : 11025,
+        far = sat(d / 4200),
+        near = 1 - smooth(500, 1300, d),
+        T = lerp(6.2, 10.5, far) * r.r(0.85, 1.2),
+        n = (T * sr) | 0,
+        O = [new Float32Array(n), new Float32Array(n)],
+        P = [],
+        E = new Float32Array(((T * 100) | 0) + 3),
+        top = r.r(700, 1400);
+      /* курс канала меняется каждые 50–250 м, мелкие изломы — на каждом шаге; громче всего звено, стоящее к нам боком */
+      let x = d,
+        y = 0,
+        z = 0,
+        a = r() * TAU,
+        el = 1.2,
+        k = 0,
+        m = 1e9;
+      for (let l = 0; l < 640; l++) {
+        if (--k < 0) {
+          k = 4 + r.i(15);
+          el = y > top ? r.s(0.35) : r.r(0.6, 1.5);
+          a += r.s(y > top ? 0.8 : 2.4);
+        }
+        const e = el + r.s(0.35),
+          b = a + r.s(0.5),
+          X = cos(e) * cos(b),
+          Y = sin(e),
+          Z = cos(e) * sin(b);
+        x += X * 13;
+        y = max(0, y + Y * 13);
+        z += Z * 13;
+        const R = hypot(x, y, z),
+          q = (X * x + Y * y + Z * z) / R;
+        m = min(m, R);
+        P.push([R, (0.03 + (1 - q * q) ** 4) * pow(d / R, 1.7)]);
+      }
+      for (const [R, e] of P) {
+        const i = ((R - m) / 3.4) | 0;
+        if (i < E.length) E[i] += e;
+      }
+      /* рассеяние размазывает хлопки, чем дальше, тем сильнее */
+      const up = lerp(0.6, 0.04, sqrt(far)),
+        dn = exp(-1 / lerp(13, 27, far));
+      let v = 0,
+        w = 0,
+        mx = 1e-9;
+      for (let i = 0; i < E.length; i++) {
+        v = v * dn + E[i];
+        w += (v - w) * up;
+        E[i] = pow(w, 0.72) * smooth(0, 1.7, T - i / 100);
+        mx = max(mx, E[i]);
+      }
+      yield;
+      /* рокот: шум с падающим спектром; воздух съедает верх тем сильнее, чем длиннее путь */
+      const W = hiss(n, (r() * 1e9) | 0),
+        kb = 1 - exp((-TAU * lerp(105, 190, far)) / sr);
+      const roll = (o, i0, i1, S) => {
+        let [z, b, lp, bp] = S;
+        for (let i = i0; i < i1; ) {
+          const t = i / sr,
+            f = clamp(6600 * pow(380 / (m + 340 * t), 1.05), 270, sr * 0.15) /* выше 0.178·sr фильтр неустойчив, а канал может пройти над головой */,
+            c = 2 * sin((PI * f) / sr),
+            u = t * 100,
+            j = u | 0,
+            g0 = lerp(E[j], E[j + 1], u - j) / mx,
+            u1 = min(E.length - 2, u + 6400 / sr),
+            j1 = u1 | 0,
+            dg = (lerp(E[j1], E[j1 + 1], u1 - j1) / mx - g0) / 64;
+          let g = g0;
+          for (const e = min(i1, i + 64); i < e; i++, g += dg) {
+            z = (Math.imul(z, 1664525) + 1013904223) | 0;
+            b += (W[i] * 0.75 + z / 2863311530 - b) * kb;
+            const hp = b - lp - bp * 1.35;
+            bp += c * hp;
+            lp += c * bp;
+            o[i] = lp * g;
+          }
+        }
+        ((S[0] = z), (S[1] = b), (S[2] = lp), (S[3] = bp));
+      };
+      for (const o of O) {
+        const S = [(r() * 2e9) | 0, 0, 0, 0];
+        yield* part(n, (a, b) => roll(o, a, b, S), 8192);
+        yield* pass(o, bq('hp', lerp(34, 52, far), 0.7, 0, sr));
+      }
+      level(O[0], { pk: lerp(0.95, 0.62, near) }, O[1]);
+      yield;
+      if (near > 0.01) {
+        const K = crack(sr, near, W, r);
+        yield;
+        /* второе ухо слышит чуть позже и глуше */
+        addTo(O[0], K, 0, 1);
+        addTo(O[1], filt(K.slice(), bq('lp', 5200, 0.6, 0, sr)), (r.r(0.0004, 0.0011) * sr) | 0, 0.95);
+        yield;
+      }
+      /* эхо по лесу и холмам: отзвуки каждого уха свои. Лёгкий перегруз даёт далёкому обертоны, которые возьмёт и маленький динамик */
+      const hot = lerp(1.2, 2, far);
+      for (const o of O) {
+        const X = o.slice();
+        yield* pass(X, bq('lp', lerp(1300, 700, far), 0.6, 0, sr));
+        for (let k = 0, t = 0.13; k < 7; k++) {
+          t += r.r(0.12, 0.42);
+          addTo(o, X, (t * sr) | 0, 0.42 * pow(0.76, k) * (r() < 0.5 ? -1 : 1));
+          if (k % 3 === 2) yield;
+        }
+        for (let i = 1; i < sr; i++) o[n - i] *= i / sr;
+        yield* part(n, (a, b) => {
+          for (let i = a; i < b; i++) o[i] = Math.tanh(o[i] * hot);
+        });
+      }
+      level(O[0], { pk: 0.95 }, O[1]);
+      yield;
+      /* громкость держим по самой плотной трети секунды: у разрыва острый пик, а рокот ровный, и по пику дальний вышел бы громче */
+      const h = (sr * 0.3) | 0;
+      s.a = 0.05;
+      for (let i = 0; i + h < n; i += h) {
+        let e = 0;
+        for (let j = i; j < i + h; j++) e += O[0][j] ** 2 + O[1][j] ** 2;
+        s.a = max(s.a, sqrt(e / h / 2));
+      }
+      /* удары случайные: испорченный звук лучше не играть, NaN заглушил бы всё до перезагрузки */
+      if (!isFinite(s.a)) return;
+      s.b = stereo(O[0], O[1], sr);
+    }
+    HOOK.bolt.push((d, az, k) => {
+      if (!AU.wired || SET.vol < 0.02) return;
+      const s = { d, az, k, t: d / 340 };
+      s.g = thunder(s);
+      AU.storm.push(s);
+    });
+    SND.push({
+      air: 1,
+      *prep() {},
+      wire(n) {
+        this.c = n.c;
+        this.pan = n.pan;
+        /* гром бьёт в стёкла и крышу сразу отовсюду, поэтому в салон проходит полнее, чем шум леса */
+        this.g = n.g(1, n.grp('thunder', 'air'));
+        this.f = n.fl('lowpass', 16000, 0.5, this.g);
+      },
+      tick(p, set) {
+        if (!AU.storm.length) return;
+        const yaw = atan2(CAM.f[0], -CAM.f[2]);
+        set(this.f.frequency, p.inside ? 2300 : 16000, 0.08);
+        set(this.g.gain, p.inside ? 1.6 : 1, 0.08);
+        for (const s of AU.storm) {
+          const x = 0.8 * sin(s.az - yaw);
+          if ((s.t -= p.dt) > 0) continue;
+          if (!s.s) {
+            if (!s.b) {
+              /* расчёт кончился, а звука нет */
+              if (!s.g) s.end = 1;
+              continue;
+            }
+            const c = this.c,
+              g = c.createGain(),
+              q = (s.p = this.pan(x, g)),
+              b = (s.s = c.createBufferSource());
+            b.buffer = s.b;
+            b.playbackRate.value = 0.94 + 0.12 * rnd0();
+            g.gain.value = min(1.5, (0.3 * pow(400 / max(400, s.d), 0.2)) / s.a) * (0.75 + 0.25 * s.k);
+            b.connect(q);
+            g.connect(this.f);
+            b.onended = () => {
+              g.disconnect();
+              AU.sent.delete(q.pan);
+              s.end = 1;
+            };
+            b.start();
+          } else if (s.p.pan) set(s.p.pan, x, 0.15);
+        }
+        if (AU.storm.some(s => s.end)) AU.storm = AU.storm.filter(s => !s.end);
       },
     });
   }
@@ -17300,7 +18432,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         for (const w of W) {
           if (!w.on) continue;
           const sk = sat((w.slv - 1.6) / 10),
-            n = v * dt * 0.25 * (0.2 + 1.2 * sk) * (1 - w.off * 0.6) * (1 - w.wet * 0.5);
+            n = v * dt * 0.25 * (0.2 + 1.2 * sk) * (1 - w.off * 0.6) * (1 - max(w.wet * 0.5, ENV.wet * 0.35));
           if (rnd0() > n) continue;
           /* сила по степенному закону: мелочь сыплется всё время, булыжник — раз в несколько секунд */
           const a = min(1, 0.05 * pow(rnd0() + 0.01, -0.75) * (0.6 + 0.4 * sat(v / 28) + 0.5 * sk)),
@@ -17481,6 +18613,30 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     })();
     return AU.ready;
   }
+  /* Звуки погоды считаются уже в игре, не дольше ms за кадр: загрузка не растёт и кадр не дёргается.
+   Первым идёт гром — ему осталось лететь секунды, потом то, что нужнее при нынешней погоде */
+  function audioBake(ms) {
+    if (!AU.done || SET.vol < 0.02) return;
+    /* гром уже в пути: у ближнего на расчёт чуть больше секунды */
+    if (AU.storm.some(s => s.g && s.t < 3)) ms = 3;
+    for (const t = performance.now(); performance.now() - t < ms; ) {
+      let j = AU.storm.find(s => s.g) || AU.job;
+      if (!j) {
+        if (!AU.todo.length) return;
+        j = AU.job = AU.todo.sort((a, b) => a.need() - b.need()).pop();
+        j.g = j.f();
+      }
+      try {
+        if (!j.g.next().done) continue;
+      } catch (e) {
+        console.warn('звук', e);
+      }
+      j.g = null;
+      if (j === AU.job) AU.job = null;
+    }
+  }
+  /* браузер даёт звук только после касания: первое же включает лес и дождь в меню */
+  for (const e of ['click', 'keydown']) addEventListener(e, () => !AU.c && AU.done && audioInit(), true);
   function audioInit() {
     if (AU.c) {
       AU.c.resume?.()?.catch?.(() => {});
@@ -17581,7 +18737,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   /* ── Три пути до слушателя ──
    ext — звук снаружи: из кабины слышен сквозь кузов, сзади — напрямую и с откликом леса;
    str — по металлу кузова: из кабины громко, снаружи еле слышно;
-   cab — внутри салона. */
+   cab — внутри салона.
+   Отдельно sky — погода и лес. */
   function audioWire() {
     if (AU.wired) return;
     const c = AU.c,
@@ -17690,6 +18847,12 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           } catch {}
       }, 400);
     };
+    /* погода и лес идут мимо AU.world, потому что слышны и в меню; в салон попадают сквозь кузов */
+    AU.sky = g(0, AU.master);
+    cmp.sky = c.createGain();
+    cmp.air = AU.sky;
+    cmp.sky.connect((AU.skyO = g(1, AU.sky)));
+    cmp.sky.connect(fl('lowpass', 1500, 0.5, fl('peaking', 88, 1, (AU.skyI = g(0, AU.sky)), 4)));
     /* у каждой группы свой регулятор на каждой шине */
     AU.G = new Map();
     AU.grp = (k, bus = 'ext') => {
@@ -17779,7 +18942,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     o.start(t);
     o.stop(t + len + 0.08);
   }
-  function audioUpdate(dt, live) {
+  /* live — идёт заезд, menu — открыто меню: в нём слышны только погода и лес */
+  function audioUpdate(dt, live, menu) {
+    audioBake(live ? 1.6 : 3);
     if (!AU.on) return;
     const C = CAR,
       c = AU.c,
@@ -17796,12 +18961,36 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       AU.live = live;
       set(AU.world.gain, live ? 1 : 0, 0.08);
     }
-    if (!live || (AU.ac = (AU.ac || 0) + dt) < 0.028) return;
+    const inside = CARS.view === 1,
+      W = C.W;
+    if (AU.wired) {
+      /* пока говорит штурман, погода отступает */
+      const on = live || menu,
+        say = on && SAY.ok && speechSynthesis.speaking;
+      set(AU.sky.gain, on ? (say ? 0.6 : 1) : 0, on && !say ? 0.35 : 0.08);
+      set(AU.skyO.gain, inside && live ? 0 : 1, 0.06);
+      set(AU.skyI.gain, inside && live ? 0.62 : 0, 0.06);
+    }
+    AU.hits += GLS.hits || 0;
+    if (!(live || menu) || (AU.ac = (AU.ac || 0) + dt) < 0.028) return;
     dt = AU.ac;
     AU.ac = 0;
-    const v = hypot(C.v[0], C.v[2]),
-      W = C.W,
-      inside = CARS.view === 1;
+    const tick = p => {
+      for (const s of SND)
+        if (!s.bad && (live || s.air))
+          try {
+            s.tick(p, set);
+          } catch (e) {
+            /* случайный сбой переживаем, постоянный — отключаем группу, чтобы не тормозить игру */
+            if ((s.err = (s.err || 0) + 1) > 60) s.bad = true;
+            if (s.err === 1) console.warn('звук', e);
+          }
+    };
+    if (!live) {
+      if (AU.wired) tick({ dt, v: 0, W, C, inside: false, wipe: -1, now: t });
+      return;
+    }
+    const v = hypot(C.v[0], C.v[2]);
     /* слои мотора: соседние по оборотам и по нагрузке */
     const rpm = clamp(C.rpm, 900, 7800),
       ld = C.hold ? C.thr * 0.6 : sat(C.load * 0.9 + (C.shiftT > 0 ? -0.6 : 0) + 0.12);
@@ -17851,15 +19040,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       wipe: inside ? GLS.t : -1 /* ход дворника: 0…0,5 вверх, 0,5…1 вниз, −1 — стоит */,
       now: t,
     });
-    for (const s of SND)
-      if (!s.bad)
-        try {
-          s.tick(p, set);
-        } catch (e) {
-          /* случайный сбой переживаем, постоянный — отключаем группу, чтобы не тормозить игру */
-          if ((s.err = (s.err || 0) + 1) > 60) s.bad = true;
-          if (s.err === 1) console.warn('звук', e);
-        }
+    tick(p);
   }
   /* событие физики → все группы, которым оно интересно */
   const soundOf = (k, a, pan = 0) => {
@@ -19891,7 +21072,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     resize();
     gameStep(dt);
     renderFrame(dt);
-    audioUpdate(dt, s === 'count' || s === 'race' || s === 'fin');
+    audioUpdate(dt, s === 'count' || s === 'race' || s === 'fin', s === 'menu');
     perfTick(ms, now);
   }
   async function boot() {
@@ -20055,6 +21236,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     finish,
     setState,
     AU,
+    SND,
+    audioBake,
     audioInit,
     audioUpdate,
     playEvents,
