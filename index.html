@@ -17815,12 +17815,12 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       yield;
       /* рокот: шум с падающим спектром; воздух съедает верх тем сильнее, чем длиннее путь */
       const W = hiss(n, (r() * 1e9) | 0),
-        kb = 1 - exp((-TAU * 105) / sr);
+        kb = 1 - exp((-TAU * lerp(105, 190, far)) / sr);
       const roll = (o, i0, i1, S) => {
         let [z, b, lp, bp] = S;
         for (let i = i0; i < i1; ) {
           const t = i / sr,
-            f = clamp(6600 * pow(380 / (m + 340 * t), 1.05), 270, 3600),
+            f = clamp(6600 * pow(380 / (m + 340 * t), 1.05), 270, sr * 0.15) /* выше 0.178·sr фильтр неустойчив, а канал может пройти над головой */,
             c = 2 * sin((PI * f) / sr),
             u = t * 100,
             j = u | 0,
@@ -17843,7 +17843,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       for (const o of O) {
         const S = [(r() * 2e9) | 0, 0, 0, 0];
         yield* part(n, (a, b) => roll(o, a, b, S), 8192);
-        yield* pass(o, bq('hp', 34, 0.7, 0, sr));
+        yield* pass(o, bq('hp', lerp(34, 52, far), 0.7, 0, sr));
       }
       level(O[0], { pk: lerp(0.95, 0.62, near) }, O[1]);
       yield;
@@ -17872,6 +17872,16 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       }
       level(O[0], { pk: 0.95 }, O[1]);
       yield;
+      /* громкость держим по самой плотной трети секунды: у разрыва острый пик, а рокот ровный, и по пику дальний вышел бы громче */
+      const h = (sr * 0.3) | 0;
+      s.a = 0.05;
+      for (let i = 0; i + h < n; i += h) {
+        let e = 0;
+        for (let j = i; j < i + h; j++) e += O[0][j] ** 2 + O[1][j] ** 2;
+        s.a = max(s.a, sqrt(e / h / 2));
+      }
+      /* удары случайные: испорченный звук лучше не играть, NaN заглушил бы всё до перезагрузки */
+      if (!isFinite(s.a)) return;
       s.b = stereo(O[0], O[1], sr);
     }
     HOOK.bolt.push((d, az, k) => {
@@ -17899,14 +17909,18 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           const x = 0.8 * sin(s.az - yaw);
           if ((s.t -= p.dt) > 0) continue;
           if (!s.s) {
-            if (!s.b) continue;
+            if (!s.b) {
+              /* расчёт кончился, а звука нет */
+              if (!s.g) s.end = 1;
+              continue;
+            }
             const c = this.c,
               g = c.createGain(),
               q = (s.p = this.pan(x, g)),
               b = (s.s = c.createBufferSource());
             b.buffer = s.b;
             b.playbackRate.value = 0.94 + 0.12 * rnd0();
-            g.gain.value = pow(400 / max(400, s.d), 0.22) * (0.75 + 0.25 * s.k);
+            g.gain.value = min(1.5, (0.3 * pow(400 / max(400, s.d), 0.2)) / s.a) * (0.75 + 0.25 * s.k);
             b.connect(q);
             g.connect(this.f);
             b.onended = () => {
