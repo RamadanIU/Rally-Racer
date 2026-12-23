@@ -16694,8 +16694,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   /* что бывает после чего, с какой вероятностью; туман приходит на рассвете, реже ночью */
   const AFTER = {
     clear: { cloudy: 1 },
-    cloudy: { rain: 5, overcast: 3, clear: 2 },
-    overcast: { rain: 7, cloudy: 3 },
+    cloudy: { rain: 7, overcast: 3, clear: 1 },
+    overcast: { rain: 8, cloudy: 2 },
     rain: { storm: 5, cloudy: 3, overcast: 1 },
     storm: { rain: 1 },
     fog: { cloudy: 1, clear: 1 },
@@ -16710,14 +16710,14 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const C = COND,
       E = ENV,
       L = { ...AFTER[E.wx] };
-    if (E.h > 3 && E.h < 7.5 && E.wx !== 'rain' && E.wx !== 'storm') L.fog = E.wx === 'fog' ? 0 : 4;
+    if (E.h > 3 && E.h < 7.5 && E.wx !== 'rain' && E.wx !== 'storm') L.fog = E.wx === 'fog' ? 0 : 2.5;
     else if (E.night > 0.6 && E.wx === 'clear') L.fog = 0.25;
     /* не топтаться между двумя погодами: назад сразу не возвращаемся, если есть куда ещё */
     if (Object.keys(L).length > 1) delete L[C.was];
     let r = rnd0() * Object.values(L).reduce((a, b) => a + b, 0),
       w = '';
     for (const k in L) if (((w = k), (r -= L[k]) < 0)) break;
-    return [w, 12 + 13 * rnd0(), 40 + 50 * rnd0()];
+    return [w, 12 + 13 * rnd0(), 40 + 50 * rnd0() ** 1.7];
   }
   function mixStep(dt) {
     const C = COND,
@@ -16747,7 +16747,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       E.wx = SET.tod === 'dawn' && r < 0.35 ? 'fog' : r < 0.65 || how ? 'clear' : 'cloudy';
       if (how) C.q = mixShow(how);
       /* первый перелом виден через 25–45 секунд */
-      C.next = how ? 14 : 20 + 18 * rnd0();
+      C.next = how ? 14 : 23 + 17 * rnd0();
     }
     envStep(0, 1);
     if (how === 'menu') VIEW.oc = shotAt(E.h);
