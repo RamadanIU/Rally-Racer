@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ралли «Тёмный бор»</title>
-<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: ночной гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Тёмный лес, свет фар, грязь на стекле, штурман со стенограммой. Гоночный симулятор, rally racing game.">
+<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: ночной гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Тёмный лес, свет фар, грязь на стекле, штурман со стенограммой. Кузов мнётся от ударов, детали отрываются, поломки меняют ход машины. Гоночный симулятор, rally racing game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0d12">
 <meta name="mobile-web-app-capable" content="yes">
@@ -358,7 +358,7 @@ claude-share {
   gap: 10px;
 }
 #tools button,
-#breset {
+#help button {
   display: grid;
   place-items: center;
   width: 48px;
@@ -369,24 +369,94 @@ claude-share {
   color: var(--paper);
 }
 #tools svg,
-#breset svg {
+#help svg {
   width: 26px;
   height: 26px;
 }
-#breset {
+#help {
   position: absolute;
   left: 50%;
   top: 44%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 10px;
+}
+#help button {
   width: auto;
   grid-auto-flow: column;
   gap: 10px;
   padding: 0 16px;
-  transform: translateX(-50%);
   background: var(--red);
+  white-space: nowrap;
   display: none;
 }
-#breset.on {
+#help #bfix {
+  background: var(--paper);
+  color: var(--ink);
+}
+#help button.on {
   display: grid;
+}
+/* схема повреждений: цвет зоны от жёлтого к красному, рядом журнал поломок */
+#dmg {
+  position: absolute;
+  right: calc(var(--sr) + 132px);
+  top: calc(var(--st) + 12px);
+  display: flex;
+  gap: 12px;
+  text-align: right;
+  font-size: 15px;
+  line-height: 1.15;
+  text-shadow: 0 1px 5px #000;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#dmg.on {
+  opacity: 1;
+}
+#dmg div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+}
+#dcar {
+  width: clamp(34px, 9.5vh, 46px);
+  filter: drop-shadow(0 1px 3px #000c);
+}
+#dcar > * {
+  fill: #f1efe85c;
+}
+#dcar > .lost {
+  stroke: var(--red);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+#dtmp {
+  color: #ff8a70;
+}
+#dlog {
+  margin: calc(clamp(56px, 16vh, 84px) + 2px) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+#dlog li {
+  animation: gone 5.2s forwards;
+}
+@keyframes gone {
+  0% {
+    opacity: 0;
+  }
+  5%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 #gauge {
   position: absolute;
@@ -1020,6 +1090,13 @@ input[type='range'] {
   #note {
     top: calc(var(--st) + 86px);
   }
+  #dmg {
+    right: calc(var(--sr) + 14px);
+    top: calc(var(--st) + 178px);
+  }
+  #dlog {
+    margin: 0;
+  }
   #ui #fin {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
@@ -1082,6 +1159,9 @@ input[type='range'] {
     line-height: 1.3;
     max-width: min(470px, 52vw);
   }
+  #dlog li:nth-last-child(n + 4) {
+    display: none;
+  }
 }
 @media (max-height: 330px) {
   .how {
@@ -1111,6 +1191,7 @@ input[type='range'] {
     </symbol>
     <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.600" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="4"/></symbol>
+    <symbol id="i-fix" viewBox="0 0 24 24"><path d="M20.500 7.200a5 5 0 0 1-6.700 5.600L7 19.600a2 2 0 0 1-2.700-2.700l6.900-6.800a5 5 0 0 1 5.600-6.600l-2.900 3 .5 2.700 2.800.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M5 4v6h6M5.500 10a8 8 0 1 1-1.200 6" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
   </defs>
 </svg>
@@ -1138,7 +1219,8 @@ input[type='range'] {
     <div id="clock"><b id="time">0:00.0</b><span id="delta"></span><span id="pen"></span></div>
     <div id="note"><svg id="nicon" viewBox="0 0 64 64"></svg><div><b id="nnum"></b><span id="ntext"></span></div><div class="nx"><svg id="nicon2" viewBox="0 0 64 64"></svg><b id="nnum2"></b></div></div>
     <div id="tools"><button id="bview" aria-label="Сменить вид"><svg><use href="#i-cam"/></svg></button><button id="bpause" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button></div>
-    <button id="breset"><svg><use href="#i-back"/></svg><span>На трассу, +5 с</span></button>
+    <div id="help"><button id="breset"><svg><use href="#i-back"/></svg><span>На трассу, +5 с</span></button><button id="bfix"><svg><use href="#i-fix"/></svg><span>Ремонт</span></button></div>
+    <div id="dmg"><ul id="dlog" role="log"></ul><div><svg id="dcar" viewBox="0 0 48 90" role="img" aria-label="Повреждения машины"><path d="M11 23V13q0-9 13-9t13 9v10z"/><path d="M11 66h26v9q0 9-13 9t-13-9z"/><path d="M10 26h6v37h-6z"/><path d="M32 26h6v37h-6z"/><path d="M18 31h12v29H18z"/><rect x="2" y="13" width="6" height="15" rx="2"/><rect x="40" y="13" width="6" height="15" rx="2"/><rect x="2" y="62" width="6" height="15" rx="2"/><rect x="40" y="62" width="6" height="15" rx="2"/><circle cx="24" cy="14" r="4.500"/></svg><b id="dpct"></b><b id="dtmp"></b></div></div>
     <canvas id="gauge" width="512" height="296"></canvas>
     <div id="tilt"><i></i></div>
     <div id="count" role="status"></div>
@@ -1165,6 +1247,7 @@ input[type='range'] {
     <fieldset data-set="gas"><legend>Газ и тормоз</legend><button data-v="slide">Ход пальца</button><button data-v="force" id="oforce">Сила нажатия</button></fieldset>
     <p class="hint" id="fhint"></p>
     <fieldset data-set="assist"><legend>Помощь в управлении</legend><button data-v="2">Полная</button><button data-v="1">Лёгкая</button><button data-v="0">Без помощи</button></fieldset>
+    <fieldset data-set="dmg"><legend>Повреждения</legend><button data-v="2">Полные</button><button data-v="1">Только кузов</button><button data-v="0">Выключены</button></fieldset>
     <fieldset data-set="q"><legend>Графика</legend><button data-v="-1">Авто</button><button data-v="0">Низкая</button><button data-v="1">Средняя</button><button data-v="2">Высокая</button></fieldset>
     <label>Громкость <input id="o-vol" type="range" min="0" max="1" step=".05" data-num="vol"></label>
     <fieldset data-set="voice"><legend>Голос штурмана</legend><button data-v="1">Включён</button><button data-v="0">Выключен</button></fieldset>
@@ -1929,10 +2012,27 @@ input[type='range'] {
   const MAXAN = X.an ? gl.getParameter(X.an.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
 
   /* Постоянные номера текстурных блоков для всех программ */
-  const UNIT = { uSh: 0, uCk: 1, uNz: 2, uDt: 3, uGa: 4, uGn: 5, uVa: 6, uVn: 7, uT0: 8, uT1: 9, uT2: 10, uT3: 11, uT4: 12, uDp: 13, uMir: 14 };
+  const UNIT = {
+    uSh: 0,
+    uCk: 1,
+    uNz: 2,
+    uDt: 3,
+    uGa: 4,
+    uGn: 5,
+    uVa: 6,
+    uVn: 7,
+    uT0: 8,
+    uT1: 9,
+    uT2: 10,
+    uT3: 11,
+    uT4: 12,
+    uDp: 13,
+    uMir: 14,
+    uDf: 16,
+  };
   const PROGS = {};
   const GLHEAD = `#version 300 es
-precision highp float;precision highp int;precision highp sampler2DShadow;precision highp sampler2DArray;
+precision highp float;precision highp int;precision highp sampler2DShadow;precision highp sampler2DArray;precision highp sampler3D;
 `;
   /* Компиляция запускается сразу, а проверяется позже: браузер собирает шейдеры параллельно */
   function prog(name, vs, fs, defs = '') {
@@ -3091,6 +3191,53 @@ void main(){vec2 x=v;vec3 c;float h=0.;
       if (T) this.pop();
       return this;
     }
+    /* длинные рёбра делятся пополам, пока не станут короче L: такую деталь можно согнуть. Берёт треугольники от i0 */
+    refine(L, i0 = 0) {
+      const { p, n, u, c, m, b } = this;
+      for (let go = 1; go; ) {
+        go = 0;
+        const I = this.i.splice(i0),
+          E = new Map();
+        const half = (a, d) => {
+          if (hypot(p[a * 3] - p[d * 3], p[a * 3 + 1] - p[d * 3 + 1], p[a * 3 + 2] - p[d * 3 + 2]) <= L) return -1;
+          const k = min(a, d) * 1e6 + max(a, d);
+          if (!E.has(k)) {
+            E.set(k, this.cnt);
+            for (const [A, w] of [
+              [p, 3],
+              [n, 3],
+              [u, 2],
+              [c, 4],
+              [m, 4],
+              [b, 4],
+            ])
+              for (let q = 0; q < w; q++) A.push((A[a * w + q] + A[d * w + q]) / 2);
+          }
+          return E.get(k);
+        };
+        for (let t = 0; t < I.length; t += 3) {
+          let T = [I[t], I[t + 1], I[t + 2]],
+            H = [half(T[0], T[1]), half(T[1], T[2]), half(T[2], T[0])];
+          const k = H.filter(v => v >= 0).length;
+          if (!k) {
+            this.i.push(...T);
+            continue;
+          }
+          go = 1;
+          /* поворот, чтобы разрезанные рёбра шли первыми */
+          while (H[0] < 0 || (k === 2 && H[1] < 0)) {
+            T = [T[1], T[2], T[0]];
+            H = [H[1], H[2], H[0]];
+          }
+          const [A, B, C] = T,
+            [x, y, z] = H;
+          if (k === 1) this.i.push(A, x, C, x, B, C);
+          else if (k === 2) this.i.push(x, B, y, A, x, y, A, y, C);
+          else this.i.push(A, x, z, x, B, y, z, y, C, x, y, z);
+        }
+      }
+      return this;
+    }
     /* зеркало по X: добавляет отражённую копию диапазона вершин и треугольников */
     mirrorX(v0 = 0, i0 = 0) {
       const n = this.cnt,
@@ -3551,9 +3698,22 @@ in vec4 aI,aJ;
 uniform mat4 uM;
 #endif
 uniform mat4 uVP;out vec3 P,N,O,ON;out vec2 uv;out vec4 C,M,K;
+#ifdef DMG
+/* мятая машина: вершина берёт сдвиг из объёмной текстуры (раздел 15а) по исходной точке, нормаль — через союзную матрицу сдвига.
+   Двойные листы раздвинуты на полмиллиметра, чтобы не рябили. uFl — плоскость земли под спущенной шиной.
+   D: складки, царапины, земля, величина сдвига */
+uniform highp sampler3D uDf;uniform sampler2D uNz;uniform vec4 uFl;uniform float uDq;out vec4 D;
+vec4 df(vec3 p,float h){vec3 u=clamp((p-vec3(-1.05,0.,-2.3))/vec3(2.1,1.5,4.2),vec3(.028,.042,.014),vec3(.972,.958,.986));u.z=(u.z+h)*.5;return textureLod(uDf,u,0.);}
+#endif
 void main(){O=aP;ON=aN;
 #ifdef INST
  vec3 p=aP*aI.w;vec3 n=aN;vec4 q=aJ;p+=2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);n+=2.*cross(q.xyz,cross(q.xyz,n)+q.w*n);P=p+aI.xyz;N=n;
+#elif defined(DMG)
+ vec3 p=aP,n=aN;D=vec4(0.);
+ if(uDq>.5){const float e=.07;vec4 d=df(p,0.),s=df(p,1.);vec3 a=vec3(e,0.,0.)+df(p+vec3(e,0.,0.),0.).xyz-d.xyz,b=vec3(0.,e,0.)+df(p+vec3(0.,e,0.),0.).xyz-d.xyz,c=vec3(0.,0.,e)+df(p+vec3(0.,0.,e),0.).xyz-d.xyz;
+  a.x=max(a.x,e*.2);b.y=max(b.y,e*.2);c.z=max(c.z,e*.2);n=normalize(cross(b,c)*n.x+cross(c,a)*n.y+cross(a,b)*n.z);
+  float f=abs(textureLod(uNz,p.zx*1.1+p.y*.7,0.).r-.5)*3.2+abs(textureLod(uNz,p.zy*1.9+p.x*1.3,0.).g-.5)*1.8-1.;p+=d.xyz+n*(f*d.w+.0005);D=vec4(d.w,s.xy,length(d.xyz));}
+ P=(uM*vec4(p,1.)).xyz;N=mat3(uM)*n;float g=dot(uFl.xyz,P)-uFl.w;if(g<0.)P+=normalize(uM[0].xyz)*sign(aP.x)*min(-g,.06)*.7-uFl.xyz*g;
 #else
  P=(uM*vec4(aP,1.)).xyz;N=mat3(uM)*aN;
 #endif
@@ -4817,15 +4977,17 @@ void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;if(!bark&&a.a<.38)discard;
       const q = o.q || quatY(-p.psi + yaw),
         e = { k, x: p.x, y, z: p.z, s: o.s || 1, q, o: [p.x, y, p.z, ...q] };
       c.pr.push(e);
+      /* верх препятствия: через камень и пень можно перевалиться, но и лежачий камень достаёт до бампера */
+      const top = y - (o.dy || 0) + max(0.5, o.top || 1.35);
       if (D.solid) {
         const n = 4;
         for (let i = 0; i < n; i++) {
           const t = (i / (n - 1) - 0.5) * 2 * (D.solid[1] - 0.6),
             w = qrot(q, [0, 0, t]);
-          c.col.push([p.x + w[0], p.z + w[2], D.solid[0] * 0.8]);
+          c.col.push([p.x + w[0], p.z + w[2], D.solid[0] * 0.8, top]);
         }
       }
-      if (o.col) c.col.push([p.x, p.z, o.col]);
+      if (o.col) c.col.push([p.x, p.z, o.col, top]);
       return e;
     };
     /* шевроны по внешней стороне крутых поворотов, лицом к водителю */
@@ -4854,9 +5016,9 @@ void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;if(!bark&&a.a<.38)discard;
       if (r() < 0.075) {
         const e = r.r(3.6, 20),
           z = r.r(0.45, 1.3);
-        put('rock' + r.i(3), s, (r() < 0.5 ? -1 : 1) * (TR.hw[s] + e), r() * 6, { s: z, dy: -0.22 * z, col: z * 0.85 });
+        put('rock' + r.i(3), s, (r() < 0.5 ? -1 : 1) * (TR.hw[s] + e), r() * 6, { s: z, dy: -0.22 * z, col: z * 0.85, top: z * 0.6 });
       }
-      if (r() < 0.018) put('stump', s, (r() < 0.5 ? -1 : 1) * (TR.hw[s] + r.r(3, 12)), r() * 6, { s: r.r(0.7, 1.2), col: 0.25 });
+      if (r() < 0.018) put('stump', s, (r() < 0.5 ? -1 : 1) * (TR.hw[s] + r.r(3, 12)), r() * 6, { s: r.r(0.7, 1.2), col: 0.25, top: 0.5 });
     }
     for (const s of [328, 905, 1500, 2095, 2662, 3265]) put('logs', s, (s % 2 ? -1 : 1) * (TR.hw[s] + 3.3), 0, { dy: -0.08 });
     for (const i of [1, 2, 3, 4]) if (i * 1000 < TR.finish) put('km' + i, TR.start + i * 1000 - 40, TR.hw[i * 1000] + 1.3);
@@ -5016,6 +5178,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('std', VS_STD, FS_STD, sh);
     prog('stdi', VS_STD, FS_STD, sh + 'INST');
     prog('car', VS_STD, FS_CAR, sh);
+    prog('card', VS_STD, FS_CAR, sh + 'DMG');
     prog('ck', VS_STD, FS_CK, sh);
     prog('scr', VS_STD, FS_SCR);
     prog('glass', VS_GLASS, FS_GLASS);
@@ -5277,14 +5440,14 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         if (g.n >= g.cap || (e.s < 0.3 && c.d > 70)) continue;
         const o = g.n++ * 8,
           D = g.data;
-        D[o] = e.x;
-        D[o + 1] = e.y;
-        D[o + 2] = e.z;
+        D[o] = e.o[0];
+        D[o + 1] = e.o[1];
+        D[o + 2] = e.o[2];
         D[o + 3] = e.s;
-        D[o + 4] = e.q[0];
-        D[o + 5] = e.q[1];
-        D[o + 6] = e.q[2];
-        D[o + 7] = e.q[3];
+        D[o + 4] = e.o[3];
+        D[o + 5] = e.o[4];
+        D[o + 6] = e.o[5];
+        D[o + 7] = e.o[6];
       }
     }
     const up = g => {
@@ -5341,7 +5504,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     LP[14] = (2 * f * n) / (n - f);
   }
   function setLight(m) {
-    const p = M4.pt(m, 0, 0.68, -1.98),
+    /* мятый нос уносит фары назад, а разбитые с одной стороны сдвигают свет к другой */
+    const p = M4.pt(m, DM.aim, 0.68, -1.98 + DM.nose),
       d = vnorm(M4.dir(m, 0, -0.012, -1)),
       u = vnorm(M4.dir(m, 0, 1, 0));
     RD.light.p = p;
@@ -5621,8 +5785,309 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     im.close();
     return t;
   }
+  /* ── Кузов по частям ──
+     Щели между панелями в сетке настоящие, поэтому треугольник относится к той панели, внутри щелей которой лежит
+     его середина. Ломаные по измеренным щелям: пары «координата, граница» */
+  const SEAM = {
+    hood: [-2.2, 0.4, -2.03, 0.47, -1.6, 0.71, -1.3, 0.716, -1.1, 0.706, -0.895, 0.675] /* |x| по z */,
+    hatch: [0.505, 0.36, 0.52, 0.44, 0.56, 0.473, 0.73, 0.525, 0.93, 0.577, 1.17, 0.505, 1.2, 0.46] /* |x| по y */,
+    front: [0.231, -0.783, 0.342, -0.806, 0.56, -0.8145, 0.72, -0.811, 0.8, -0.797, 0.862, -0.781] /* дальше z по y */,
+    mid: [0.338, 0.2245, 0.56, 0.232, 0.72, 0.243, 0.88, 0.257],
+    rear: [0.64, 1.2, 0.656, 1.01, 0.738, 1.061, 0.816, 1.117, 0.904, 1.161, 0.982, 1.177],
+    belt: [-0.888, 0.886, -0.739, 0.859, -0.539, 0.852, 0.257, 0.881, 0.917, 0.908, 1.161, 0.979] /* низ окон: y по z */,
+  };
+  const along = (L, t) => {
+    let i = 2;
+    while (i < L.length - 2 && t > L[i]) i += 2;
+    return lerp(L[i - 1], L[i + 1], sat((t - L[i - 2]) / (L[i] - L[i - 2])));
+  };
+  /* 0 — сам кузов, 1 — капот, 2 и 3 — бамперы, 4 и 5 — передние двери, 6 — дверь багажника, 7 и 8 — задние двери,
+     9 — антикрыло, 10 и 11 — зеркала, 12 — воздухозаборник, 13 — стенки салона, 14 — передние крылья */
+  function panelAt(X, y, z, shell) {
+    const x = abs(X);
+    if (z < -0.86) {
+      if (z < -1.5 && (y < 0.56 || (y < 0.655 && x < 0.47 && z < -1.95))) return 2;
+      return !shell && y > 0.6 && y < 0.942 && x < along(SEAM.hood, z) ? 1 : 0;
+    }
+    if (z > 1.2) return y > 0.5085 && y < 1.2 && x < along(SEAM.hatch, y) ? 6 : z > 1.5 && y < 0.643 ? 3 : 0;
+    /* выше низа окон у двери только чёрная рамка, стойки остаются на кузове */
+    const up = y > along(SEAM.belt, z);
+    if (x < 0.5 || y < 0.22 || (up && (shell || x < 0.655 - (y - 0.97) * 0.468))) return 0;
+    if (z < along(SEAM.front, y) || z > along(SEAM.rear, y)) return 0;
+    return (z < (up ? 0.3 : along(SEAM.mid, y)) ? 4 : 7) + (X > 0 ? 1 : 0);
+  }
+  /* деталь k (номер по порядку в carParts) → чья она; у общих деталей решает место треугольника */
+  function partOf(k, x, y, z) {
+    /* капот и крылья — одна деталь; окантовка шва между крылом и бампером остаётся на крыле */
+    if (k === 0) return z < -0.86 && abs(x) < along(SEAM.hood, z) ? 1 : 14;
+    if (k === 39 && z < -1.5 && y > 0.545 && abs(x) > 0.7) return 0;
+    /* задние стенки жабр уходят глубоко под капот: они остаются на кузове */
+    if (k === 1 && z > -1.38 && y < 0.76) return 0;
+    if (k === 7 || k === 39) return panelAt(x, y, z, k === 7);
+    if (k < 7) return 1;
+    if ((k > 12 && k < 20) || k === 53) return 2;
+    if (k === 36 || k === 56) return 3;
+    if ([12, 38, 72, 78, 81, 88].includes(k)) return 6;
+    if (k === 8 || k === 63 || k === 64 || (k > 72 && k < 77) || (k > 81 && k < 88)) return (z < 0.3 ? 4 : 7) + (x > 0 ? 1 : 0);
+    if ((k > 29 && k < 36) || k === 80 || k === 89) return abs(x) < along(SEAM.hatch, y) ? 6 : 0;
+    if (k > 39 && k < 48) return 9;
+    if (k > 49 && k < 53) return x < 0 ? 10 : 11;
+    if (k === 48 || k === 49 || (k === 57 && z < 0 && z > -0.5)) return 12;
+    if (k === 57) return z < -1.5 ? 2 : 0;
+    return k === 65 || k === 66 ? 13 : 0;
+  }
+  /* Сетка битой машины: те же вершины, но свои индексы — по частям и слоям. Слои: 0 — непрозрачное, 1 — окно внутри
+     фонаря, 2 — красный плафон, 3 — стёкла и наклейки, 4 — объёмные буквы. Длинные рёбра поделены, иначе лист не согнуть.
+     Берёт и отдаёт буфер вершин: новые вершины дописаны в конец */
+  function splitCar(J, B0, I, F) {
+    const nv = B0.byteLength / 32,
+      cap = nv + 60000,
+      B = new ArrayBuffer(cap * 32),
+      f = new Float32Array(B),
+      u32 = new Uint32Array(B),
+      u16 = new Uint16Array(B),
+      u8 = new Uint8Array(B),
+      E = new Map(),
+      G = [];
+    u8.set(new Uint8Array(B0));
+    let n = nv;
+    const far = (a, b) => (f[a * 8] - f[b * 8]) ** 2 + (f[a * 8 + 1] - f[b * 8 + 1]) ** 2 + (f[a * 8 + 2] - f[b * 8 + 2]) ** 2;
+    const mid = (a, b) => {
+      const k = min(a, b) * cap + max(a, b);
+      let v = E.get(k);
+      if (v !== undefined) return v;
+      E.set(k, (v = n++));
+      const p = u32[a * 8 + 3],
+        q = u32[b * 8 + 3],
+        m = [22, 12, 2].map(s => ((p << s) >> 22) + ((q << s) >> 22)),
+        l = 511 / (hypot(...m) || 1);
+      for (let c = 0; c < 3; c++) {
+        f[v * 8 + c] = (f[a * 8 + c] + f[b * 8 + c]) / 2;
+        u32[v * 8 + 3] |= (Math.round(m[c] * l) & 1023) << (10 * c);
+      }
+      for (let c = 8; c < 10; c++) u16[v * 16 + c] = (u16[a * 16 + c] + u16[b * 16 + c]) >> 1;
+      for (let c = 20; c < 32; c++) u8[v * 32 + c] = (u8[a * 32 + c] + u8[b * 32 + c]) >> 1;
+      return v;
+    };
+    /* ребро делится только из-за своей длины, поэтому соседние треугольники делят его одинаково и щелей нет */
+    const cut = (T, a, b, c, L) => {
+      const x = far(a, b) > L,
+        y = far(b, c) > L,
+        z = far(c, a) > L;
+      if (n > cap - 4 || !(x || y || z)) T.push(a, b, c);
+      else if (x && y && z) {
+        const p = mid(a, b),
+          q = mid(b, c),
+          r = mid(c, a);
+        cut(T, a, p, r, L);
+        cut(T, p, b, q, L);
+        cut(T, r, q, c, L);
+        cut(T, p, q, r, L);
+      } else if (!x) cut(T, b, c, a, L);
+      else if (z) cut(T, c, a, b, L);
+      else {
+        const p = mid(a, b);
+        if (y) {
+          const q = mid(b, c);
+          cut(T, p, b, q, L);
+          cut(T, a, p, q, L);
+          cut(T, a, q, c, L);
+        } else {
+          cut(T, a, p, c, L);
+          cut(T, p, b, c, L);
+        }
+      }
+    };
+    const [g0, gn] = J.groups.glass,
+      letters = J.groups.letters[0],
+      wheel = J.groups.wheel[0];
+    for (let k = 0; k < wheel; k++) {
+      const s = k === letters ? 4 : k < g0 ? 0 : k === g0 + gn - 1 ? 1 : J.parts[k][5] === 5 ? 2 : 3,
+        L = k < J.groups.cabin[0] || s ? 0.0121 : k < J.groups.cabin[0] + 2 ? 0.04 : 9,
+        M = [];
+      for (let t = F[k]; t < F[k + 1]; t += 3) {
+        const a = I[t],
+          b = I[t + 1],
+          c = I[t + 2],
+          at = q => (f[a * 8 + q] + f[b * 8 + q] + f[c * 8 + q]) / 3,
+          p = partOf(k, at(0), at(1), at(2));
+        cut((M[p] ||= []), a, b, c, L);
+      }
+      M.forEach((T, p) => {
+        if (J.parts[k][5] > 2 && J.parts[k][5] < 6) toRim(T);
+        ((G[p] ||= [])[s] ||= []).push(T);
+      });
+    }
+    /* у стёкол и плафонов свободны координаты текстуры: там расстояние до рамки, доли 0,1 м. По нему у выбитого стекла остаются осколки */
+    function toRim(T) {
+      const id = new Map(),
+        e = new Map(),
+        at = v => {
+          const k = Math.round(f[v * 8] * 1e4 + 2e4) + 4e4 * (Math.round(f[v * 8 + 1] * 1e4) + 4e4 * Math.round(f[v * 8 + 2] * 1e4 + 3e4));
+          if (!id.has(k)) id.set(k, id.size);
+          return id.get(k);
+        },
+        N = T.map(at);
+      for (let t = 0; t < T.length; t += 3)
+        for (let q = 0; q < 3; q++) {
+          const a = N[t + q],
+            b = N[t + ((q + 1) % 3)],
+            k = min(a, b) * 65536 + max(a, b);
+          e.set(k, e.has(k) ? 0 : [T[t + q] * 8, T[t + ((q + 1) % 3)] * 8]);
+        }
+      const R = [...e.values()].filter(Boolean).map(([a, b]) => {
+        const d = [f[b] - f[a], f[b + 1] - f[a + 1], f[b + 2] - f[a + 2]];
+        return [f[a], f[a + 1], f[a + 2], ...d, 1 / (vdot(d, d) + 1e-12)];
+      });
+      for (const v of new Set(T)) {
+        const x = f[v * 8],
+          y = f[v * 8 + 1],
+          z = f[v * 8 + 2];
+        let m = 0.01;
+        for (const [a, b, c, p, q, r, l] of R) {
+          const X = x - a,
+            Y = y - b,
+            Z = z - c,
+            t = sat((X * p + Y * q + Z * r) * l),
+            d = (X - p * t) ** 2 + (Y - q * t) ** 2 + (Z - r * t) ** 2;
+          if (d < m) m = d;
+        }
+        u16[v * 16 + 8] = sqrt(m) * 655350;
+      }
+    }
+    const O = [];
+    let o = 0;
+    const rng = Array.from({ length: 15 }, (_, p) =>
+      [0, 1, 2, 3, 4].map(s => {
+        const T = G[p]?.[s] || [],
+          a = o;
+        for (const t of T) O.push([t, o]) && (o += t.length);
+        return [a, o - a];
+      }),
+    );
+    const idx = new Uint32Array(o);
+    for (const [t, a] of O) idx.set(t, a);
+    return { B: B.slice(0, n * 32), idx, rng, add: n - nv };
+  }
+  /* ── Объём кузова ──
+     Пять карт крайних точек сетки: сбоку, сверху, снизу, спереди и сзади. Что лежит внутри всех, то кузов.
+     Отсюда расстояние до воздуха (внутри меньше нуля) и точки обшивки. Половина x ≥ 0, вторая зеркальна */
+  function carSolid(f, I, F) {
+    const H = 0.05,
+      Z0 = -2.3,
+      nx = 21,
+      ny = 29,
+      nz = 86,
+      off = [0, ny * nz, ny * nz + nx * nz, ny * nz + 2 * nx * nz, ny * nz + 2 * nx * nz + nx * ny],
+      N = off[4] + nx * ny,
+      V = new Float32Array(N).fill(-9),
+      S = new Float32Array(N * 3),
+      T = new Int32Array(N);
+    const see = (i, v, x, y, z, t) => {
+      if (v <= V[i]) return;
+      V[i] = v;
+      S[i * 3] = x;
+      S[i * 3 + 1] = y;
+      S[i * 3 + 2] = z;
+      T[i] = t;
+    };
+    for (let k = 0; k < 79; k++) {
+      /* без навесного, брызговиков, мелочи и салона, но с его полом */
+      if ((k > 39 && k < 53) || (k > 59 && k < 65) || (k > 66 && k < 73)) continue;
+      for (let t = F[k]; t < F[k + 1]; t += 3) {
+        const a = I[t] * 8,
+          b = I[t + 1] * 8,
+          c = I[t + 2] * 8,
+          e = max(
+            hypot(f[a] - f[b], f[a + 1] - f[b + 1], f[a + 2] - f[b + 2]),
+            hypot(f[c] - f[b], f[c + 1] - f[b + 1], f[c + 2] - f[b + 2]),
+            hypot(f[a] - f[c], f[a + 1] - f[c + 1], f[a + 2] - f[c + 2]),
+          ),
+          n = ceil(e / 0.045) || 1; /* у вырожденных треугольников длины нет */
+        for (let i = 0; i <= n; i++)
+          for (let j = 0; j <= n - i; j++) {
+            const u = i / n,
+              v = j / n,
+              w = 1 - u - v,
+              x = abs(f[a] * w + f[b] * u + f[c] * v),
+              y = f[a + 1] * w + f[b + 1] * u + f[c + 1] * v,
+              z = f[a + 2] * w + f[b + 2] * u + f[c + 2] * v,
+              ix = (x / H) | 0,
+              iy = (y / H) | 0,
+              iz = ((z - Z0) / H) | 0;
+            see(iy * nz + iz, x, x, y, z, t);
+            see(off[1] + ix * nz + iz, y, x, y, z, t);
+            see(off[2] + ix * nz + iz, -y, x, y, z, t);
+            see(off[3] + ix * ny + iy, -z, x, y, z, t);
+            see(off[4] + ix * ny + iy, z, x, y, z, t);
+          }
+      }
+    }
+    /* расстояние: два прохода по соседям, прямой и обратный, отдельно для воздуха и для кузова */
+    const D = [new Float32Array(nx * ny * nz), new Float32Array(nx * ny * nz)],
+      at = (i, j, k) => (i * ny + j) * nz + k,
+      W = [];
+    for (let i = -1; i < 2; i++)
+      for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) if (i * 9 + j * 3 + k < 0) W.push([i, j, k, H * hypot(i, j, k)]);
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++)
+        for (let k = 0; k < nz; k++) {
+          const x = (i + 0.5) * H,
+            y = (j + 0.5) * H,
+            z = Z0 + (k + 0.5) * H,
+            s =
+              x < V[j * nz + k] &&
+              y < V[off[1] + i * nz + k] &&
+              -y < V[off[2] + i * nz + k] &&
+              -z < V[off[3] + i * ny + j] &&
+              z < V[off[4] + i * ny + j];
+          D[0][at(i, j, k)] = s ? 0 : 9;
+          D[1][at(i, j, k)] = s ? 9 : 0;
+        }
+    for (const d of D)
+      for (const g of [1, -1])
+        for (let q = 0; q < nx * ny * nz; q++) {
+          const c = g > 0 ? q : nx * ny * nz - 1 - q,
+            k = c % nz,
+            j = ((c / nz) | 0) % ny,
+            i = (c / nz / ny) | 0;
+          let m = d[c];
+          for (const [a, b, e, l] of W) {
+            const x = i + a * g,
+              y = j + b * g,
+              z = k + e * g;
+            if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
+            m = min(m, d[at(x, y, z)] + l);
+          }
+          d[c] = m;
+        }
+    const G = D[0].map((v, i) => (v ? v - H / 2 : H / 2 - D[1][i]));
+    const sdf = (x, y, z) => {
+      const p = [clamp(abs(x) / H - 0.5, 0, nx - 1.001), clamp(y / H - 0.5, 0, ny - 1.001), clamp((z - Z0) / H - 0.5, 0, nz - 1.001)],
+        [i, j, k] = p.map(floor),
+        u = p[0] - i,
+        v = p[1] - j,
+        w = p[2] - k,
+        l = (a, b) => lerp(G[at(a, b, k)], G[at(a, b, k + 1)], w);
+      return lerp(lerp(l(i, j), l(i, j + 1), v), lerp(l(i + 1, j), l(i + 1, j + 1), v), u);
+    };
+    /* точки обшивки утоплены на 3 см. Днище не нужно: его держат колёса и опорные точки */
+    const skin = [];
+    for (let i = 0; i < N; i++) {
+      if (V[i] < -8 || (i >= off[2] && i < off[3])) continue;
+      const t = T[i],
+        [a, b, c] = [0, 1, 2].map(q => [0, 1, 2].map(e => f[I[t + q] * 8 + e])),
+        o = i < off[1] ? 0 : i < off[2] ? 1 : 2;
+      let n = vnorm(vcross(vsub(b, a), vsub(c, a)));
+      if (a[0] + b[0] + c[0] < 0) n[0] = -n[0];
+      if (n[o] * (i >= off[3] && i < off[4] ? -1 : 1) < 0) n = vmul(n, -1);
+      const [x, y, z] = [S[i * 3], S[i * 3 + 1], S[i * 3 + 2]];
+      if (n[1] > -0.6) skin.push([x < 0.05 ? 0 : max(0, x - n[0] * 0.03), y - n[1] * 0.03, z - n[2] * 0.03]);
+    }
+    return { sdf, skin };
+  }
   /* Две модели на одних вершинах: полная и облегчённая отличаются только индексами, поэтому переключаются в любом кадре */
-  async function carMesh() {
+  async function carMesh(q) {
     const J = JSON.parse(document.getElementById('carParts').textContent),
       zip = new Blob([pageBytes('carMesh')]).stream().pipeThrough(new DecompressionStream('deflate-raw')),
       raw = new Uint8Array(await new Response(zip).arrayBuffer()),
@@ -5683,25 +6148,31 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     }
     first[0].push(k[0]);
     first[1].push(k[1]);
+    /* по той же сетке — каркас повреждений и машина, разобранная на части */
+    buildFrame(carSolid(f, I, first[1]));
+    const W = splitCar(J, B, I, first[q > 1 ? 0 : 1]);
     const U1 = gl.UNSIGNED_BYTE,
-      buf = vbo(B);
-    CARG.vao = vao(
-      [
-        {
-          buf,
-          stride: 32,
-          at: [
-            [0, 3, gl.FLOAT, 0, 0],
-            [1, 4, gl.INT_2_10_10_10_REV, 1, 12],
-            [2, 2, gl.UNSIGNED_SHORT, 1, 16],
-            [3, 4, U1, 1, 20],
-            [4, 4, U1, 1, 24],
-            [7, 4, U1, 1, 28],
+      buf = vbo(W.B),
+      own = i =>
+        vao(
+          [
+            {
+              buf,
+              stride: 32,
+              at: [
+                [0, 3, gl.FLOAT, 0, 0],
+                [1, 4, gl.INT_2_10_10_10_REV, 1, 12],
+                [2, 2, gl.UNSIGNED_SHORT, 1, 16],
+                [3, 4, U1, 1, 20],
+                [4, 4, U1, 1, 24],
+                [7, 4, U1, 1, 28],
+              ],
+            },
           ],
-        },
-      ],
-      vbo(I, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER),
-    );
+          vbo(i, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER),
+        );
+    CARG.vao = own(I);
+    CARG.wreck = { vao: own(W.idx), rng: W.rng, add: W.add };
     CARG.lod = first.map(F => {
       const r = {};
       for (const g in J.groups) {
@@ -5710,6 +6181,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       }
       /* капот, кузов и салон лежат подряд и рисуются одним вызовом */
       r.solid = [r.hood[0], r.hood[1] + r.body[1] + r.cabin[1]];
+      /* голый диск без шины: две последние детали колеса */
+      const d = J.groups.wheel[0] + 2;
+      r.rim = [F[d], F[d + 2] - F[d]];
       /* прозрачное окно внутри фонаря — последняя деталь среди стёкол: его рисуем до красного плафона */
       const e = J.groups.glass[0] + J.groups.glass[1] - 1;
       r.inner = [F[e], F[e + 1] - F[e]];
@@ -5723,7 +6197,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   async function buildCar(q) {
     /* раскраска в полный размер занимает в видеопамяти около 85 МБ, поэтому на телефонах, где памяти мало, она вдвое мельче */
     const half = q < 1 || (navigator.deviceMemory || 8) < 6 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096;
-    [CARG.col, CARG.mud, CARG.marks] = await Promise.all([carTex('carPaint', 0, half), carTex('carMud', 1), carTex('carMarks', 0), carMesh()]);
+    [CARG.col, CARG.mud, CARG.marks] = await Promise.all([carTex('carPaint', 0, half), carTex('carMud', 1), carTex('carMarks', 0), carMesh(q)]);
+    CARG.inner = buildInner();
+    buildField();
   }
   /* ── Машина: лак, пластик, металл, стекло и грязь одной программой.
    M: шероховатость, металл, вид материала, доля грязи. K: ближний свет, габариты, ходовые огни (сзади — стоп-сигнал), задний ход.
@@ -5733,6 +6209,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   const FS_CAR =
     GL_LIGHT +
     `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0,uT1,uT2;uniform float uMask,uClip,uSpin;uniform vec3 uMud;uniform vec4 uLE,uFlm;out vec4 o;
+#ifdef DMG
+in vec4 D;uniform int uPm;uniform float uWn[6],uLb[4],uTl[2];uniform sampler2D uT3;
+#endif
 vec3 bump(vec3 p,vec3 n,float h){vec3 X=dFdx(p),Y=dFdy(p),a=cross(Y,n),b=cross(n,X);float d=dot(X,a);vec3 g=sign(d)*(dFdx(h)*a+dFdy(h)*b);return normalize(abs(d)*n-g+n*1e-9);}
 /* блик точечного источника; c — косинус между отражённым лучом и светом, a — шероховатость в четвёртой степени */
 float gx(float c,float a){float q=(.5+.5*c)*(a-1.)+1.;return a/(q*q);}
@@ -5757,6 +6236,18 @@ vec4 cenv(vec3 P,vec3 R,float w){
  return vec4(mix(c,s,sk),smoothstep(-b,b,h-2.4-2.4*n-sp*1.5)*(.74+.5*cl)*(.08+1.1*smoothstep(.14,.26,ax)*(1.-smoothstep(.42,.60,ax))*(1.-smoothstep(2.,4.,q1))+1.35*smoothstep(1.25,1.65,q1)*(1.-smoothstep(2.1,2.9,q1)))+.20*smoothstep(.62,.90,dot(R,uFlm.xyz)));}
 void main(){
  float kd=floor(M.z*255.+.5),rough=M.x,met=M.y,ao=C.a,film=0.,cake=0.,da=1.;vec3 alb=C.rgb,V=normalize(uEye-P),n=normalize(N);
+#ifdef DMG
+ /* битая машина: sc — содранная краска, fb — изнанка листа, wn — номер окна, lb — цела ли фара или фонарь */
+ vec4 kk=K;float sc=0.,fb=0.,lb=1.;int wn=-1;vec3 px=dFdx(P),py=dFdy(P),ox=dFdx(O),oy=dFdy(O);
+ /* где открыта дверь, нет и стенки салона */
+ if(uPm>0){int w=O.z>1.44?6:abs(O.x)>.5&&O.y>.25&&O.y<.87&&O.z>-.82&&O.z<1.19?(O.x<0.?4:5)+(O.z>.24?3:0):0;if(w>0&&((uPm>>w)&1)==1)discard;}
+ if(kd==3.||(kd==2.&&O.y>.9&&O.z>.32))wn=O.z>1.2?1:O.z<-.5&&abs(O.x)<.63?0:(O.x<0.?2:4)+(O.z>.28?1:0);
+ if(O.z<-1.4&&O.y<.76&&O.y>.5&&abs(O.x)>.4)lb=uLb[O.x<-.6?0:O.x<0.?1:O.x<.6?2:3];else if(O.z>1.4&&O.y>.6&&O.y<.86)lb=uTl[O.x>0.?1:0];
+ /* лобовое стекло трескается, остальные высыпаются вместе с наклейками, у рамки торчат осколки */
+ bool out1=wn>0&&uWn[wn]>.5,out2=lb<.5&&kd>3.5&&kd<5.5;if(out1||out2){float k=textureLod(uNz,out2?O.xy*vec2(4.1,5.3)+O.z*2.:O.zy*vec2(3.1,2.3)+O.x*1.7,0.).r;k*=k*k;if(kd==2.||uv.x>(out2?.03+.55*k:.06+1.1*k))discard;}
+ if(lb<.5){kk=vec4(0.);if(kd==0.){alb*=.4;met*=.3;}}
+#define K kk
+#endif
  /* первый проход красного плафона: он умножает то, что за ним, и глубина красного видна по-настоящему. Густота цвета — в вершинах: окно посередине почти прозрачное */
  float red=smoothstep(.022,.080,C.r);if(uClip<-.5){o=vec4(exp(-mix(vec3(.04,.07,.07),vec3(.30,2.6,3.1),red)/max(dot(n,V),.22)),1.);return;}
  /* кадр мельче экрана, а сглаживание копит кадры: фактуру берём резче */
@@ -5774,6 +6265,16 @@ void main(){
   if(kd<3.||kd==6.){float d=clamp(M.w*mk*1.25,0.,1.);film=d*(.45+.6*s1.g);cake=smoothstep(.58,.76,d*.80+(nz-.5)*1.25);}else film=M.w*mk*s1.g;}
  /* брызги из луж: поверх нарисованного слоя, внизу сплошь, выше отдельными пятнами. На наклейках реже, чтобы номер читался */
  if(kd<3.&&uMud.z>0.){float d=min(mk*max(1.1-.9*(O.y-.2)+ar*.6,0.)*.77,1.)*(kd==2.?.6:1.),h=.78-.34*d,u=s2.r*.36+s3*.44+s1.r*.38-.09;cake=max(cake,smoothstep(h,h+.09,u)*smoothstep(.05,.15,d));film=max(film,d*(.40*(.5+s1.g)+.42*smoothstep(h-.20,h+.03,u)));}
+#ifdef DMG
+ {vec3 f=normalize(cross(px,py));if(dot(f,V)<0.)f=-f;float s=texture(uNz,vec2(O.z*.7+O.x*.5,O.y*5.3+O.x*3.1)).r;
+ if(kd<2.){
+  /* мятый лист ломается гранями; царапины до металла вытянуты вдоль борта, на сгибах трескается краска */
+  n=normalize(mix(n,f,clamp(D.x*26.,0.,.8)));
+  sc=max(smoothstep(.47,.60,s*.7+s3*.3-.27+min(D.y,1.1)*.42),smoothstep(.60,.70,s2.r*.8+s3*.2+min(D.x,.04)*4.-.02)*smoothstep(.012,.03,D.x));
+  alb=mix(alb,kd==1.?mix(vec3(.14,.13,.125),vec3(.40,.40,.41),smoothstep(.2,.8,s3+D.y*.3)):alb*.7+.045,sc);if(kd==1.)met=.5*sc;ao*=1.-clamp(D.x*12.,0.,.45)*s2.r;
+  if(!gl_FrontFacing){n=f;alb=vec3(.05,.052,.058)*(.7+.6*s2.r);met=.04;film=cake=sc=0.;kk=vec4(0.);fb=1.;}
+ }}
+#endif
  vec3 n0=n;if(mk>.0&&(kd<3.||kd==6.))n=bump(P,n,cake*(.0010+.0022*nz));
  alb*=mix(vec3(1.),vec3(.40,.325,.265),min(1.,film*1.2));alb=mix(alb,vec3(.150,.120,.088)*(.7+.6*s2.g),film*.5);alb=mix(alb,vec3(.112,.084,.058)*(.35+1.3*nz)*(1.-.45*wet),cake*.95);
  /* лак: краска, глянцевый пластик, карбон. Плёнка пыли и грязь его гасят */
@@ -5781,6 +6282,9 @@ void main(){
  /* свежая грязь мокрая: поверх неё лежит плёнка воды со своим отражением, как второй слой лака, только неровная */
  float wc=wet*max(cake*.9,film*.45)*(see?0.:1.);cw=max(cw,wc);
  rough=mix(mix(rough,max(rough,.66),film),.90,cake);met*=(1.-cake)*(1.-.8*film);
+#ifdef DMG
+ cw*=(1.-.92*sc)*(1.-fb);rough=mix(mix(rough,.48,sc),.6,fb);
+#endif
  float em=1.-.8*cake,nv=clamp(dot(n0,V),0.,1.),fr=pow(1.-nv,5.),hc=P.y-uGy,ct=mix(smoothstep(-.10,.55,hc),1.,.35+.65*smoothstep(-.2,.5,n.y)),ad=ao*ct,so=clamp(pow(nv+ad,exp2(-16.*rough-1.))-1.+ad,0.,1.);
  vec3 f0=mix(vec3(.045),alb,met),df=alb*(1.-met),KC=mix(uSkyA,vec3(dot(uSkyA,vec3(.333))),.5)*uFlm.w;
  /* рассеянный свет: сумерки, мягкий источник, отсвет дороги перед фарами, мачта у старта */
@@ -5797,10 +6301,15 @@ void main(){
  float s=sqrt(max(C.r,max(C.g,C.b))),hot=s*s*nv*nv,bk=clamp((uLE.y-1.7)*.3,0.,1.),rear=step(0.,O.z);
  vec3 gl=(vec3(1.,.93,.82)*K.r*uLE.x*(.2+.8*nv*nv)+vec3(.80,.90,1.)*(1.-rear)*K.b*uLE.x*.26*(.3+.7*nv)+vec3(1.,.97,.92)*K.a*uLE.w*(.10+.34*hot)
   +vec3(1.,.004+.05*C.g*s,.002)*K.g*clamp(uLE.y*.24,0.,1.)*mix(.10,.92,s)*(.55+.75*hot)+vec3(1.,.006,.002)*rear*K.b*bk*s*(1.5+2.2*hot))*em;
+#ifdef DMG
+ /* трещины и сколы рассеивают свет, поэтому белеют */
+ if(see){vec2 t=vec2((O.x+.85)/1.7,(O.z+1.01)*1.613);vec4 k=textureGrad(uT3,t,vec2(ox.x/1.7,ox.z*1.613),vec2(oy.x/1.7,oy.z*1.613));float l=wn==0?clamp(max(k.r,k.g*.55),0.,1.):out1||out2?.4:0.;
+  if(l>.004){float A=kd<3.5?max(.78,fr*.85):max(.06,fr*.85);o=vec4((c*A+sp)*(1.-l)+(kd==5.?vec3(.42,.03,.02):vec3(.5,.56,.57))*E*l,mix(A,1.,l));return;}}
+#endif
  if(see){float A=kd<3.5?.78:kd<4.5?.07:.06;A=max(max(A,fr*.85),film*.6);if(kd>4.5)c=c*.35+vec3(.030,.0008,.0006)*(uSkyA*3.+KC*.3)*(1.-fr)*red;else c*=A;o=vec4(c+sp+gl,A);return;}
  if(kd==2.){o=vec4((c+sp)*da,da);return;}
  if(uClip>.5&&O.z>-.79)discard;
- c+=sp+gl;o=vec4(uMask>.5?c:fog(c,P),uClip>.5?.6:uSpin>.04?.8:1.);}`;
+ c+=sp+gl;o=vec4(uMask>.5?c:fog(c,P),uMask<.5?0.:uClip>.5?.6:uSpin>.04?.8:1.);}`;
   /* матрицы колёс: положение подвески, поворот, вращение. Заполняет физика. CM — суппорты, они не вращаются */
   const WM = [0, 1, 2, 3].map(() => M4.id()),
     CM = [0, 1, 2, 3].map(() => M4.id()),
@@ -5808,7 +6317,8 @@ void main(){
   function wheelMats() {
     for (let i = 0; i < 4; i++) {
       const w = WHL[i],
-        T = M4.trs(w.x, w.y, w.z, 0, -w.st, 0),
+        d = DM.w[i],
+        T = M4.trs(w.x + d.dx, w.y + d.dy, w.z + d.dz, 0, -(w.st + d.toe), -d.cam),
         S = i & 1 ? M4.trs(0, 0, 0, w.sp, 0, 0) : M4.mulN(M4.trs(0, 0, 0, w.sp, 0, 0), M4.trs(0, 0, 0, 0, PI, 0));
       M4.mul(WM[i], RD.carM, M4.mulN(T, S));
       M4.mul(CM[i], RD.carM, i & 1 ? M4.mulN(T, M4.trs(0, 0, 0, 0, 0, PI)) : T);
@@ -5819,8 +6329,8 @@ void main(){
   /* mud — сколько на машине грязи (0…1), fly — сколько её ещё летит брызгами и сейчас осядет, wet — насколько она свежая.
    lay: 1 — ложится снизу вверх, 0 — ровным слоем, как на кадре в меню */
   const CARS = { mud: 0.15, fly: 0, wet: 0, lay: 1, head: 1, tail: 0.35, rev: 0, view: 0, fill: 0.1 };
-  function carUse(VP, eye, M, clip) {
-    const p = use(progFinish(PROGS.car), VP, eye);
+  function carUse(VP, eye, M, clip, P = PROGS.car) {
+    const p = use(progFinish(P), VP, eye);
     bind(UNIT.uT0, CARG.col);
     bind(UNIT.uT1, CARG.mud);
     bind(UNIT.uT2, CARG.marks);
@@ -5867,6 +6377,7 @@ void main(){
     CARS.fly = CARS.wet = 0;
   }
   function drawCar(VP, eye) {
+    if (DM.on || JUNK.length) return drawWreck(VP, eye);
     if (CARS.view === 1) {
       carUse(VP, eye, M4.mul(HOODM, RD.carM, HOODL), 1);
       carPart(CARG.lod[1].hood);
@@ -5897,6 +6408,7 @@ void main(){
   /* стёкла и плафоны: после мира, чтобы сквозь салон было видно дорогу */
   function drawCarGlass(VP, eye) {
     if (CARS.view === 1) return;
+    if (DM.on || JUNK.length) return drawWreckGlass(VP, eye);
     carUse(VP, eye, RD.carM, 0);
     const L = carLod();
     gl.enable(gl.BLEND);
@@ -5909,6 +6421,238 @@ void main(){
     u1(PROGS.car, 'uClip', 0);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     carPart(L.glass);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+  }
+
+  /* ── Битая машина ──
+     Что под обшивкой: моторный отсек и балки бамперов. Видно, когда часть кузова оторвана */
+  function buildInner() {
+    const m = new Mesh(),
+      A = '#a4a8ad',
+      B = '#b9bec5',
+      /* те же поля, что у сетки машины: шероховатость, металл, обычный материал, доля грязи */
+      P = (c, r, k = 0) => m.paint(c, [r, k, 0, 0.1]);
+    P('#1d1e22', 0.7).box(0, 0.62, -1.01, 1.3, 0.62, 0.012, 0.003);
+    m.box(0, 0.24, -1.45, 0.94, 0.02, 0.9, 0.004);
+    for (const s of [-1, 1]) {
+      P('#2b2e33', 0.6).box(s * 0.46, 0.42, -1.46, 0.09, 0.12, 0.9, 0.012);
+      m.push(s * 0.55, 0.66, -1.27)
+        .cyl(0.1, 0.24, 18, 0.01)
+        .pop();
+      P('#c2281d', 0.3)
+        .push(s * 0.55, 0.79, -1.27)
+        .cyl(0.055, 0.03, 14, 0.004)
+        .pop();
+    }
+    P(A, 0.4, 1).tube(
+      [
+        [-0.55, 0.81, -1.27],
+        [0, 0.835, -1.17],
+        [0.55, 0.81, -1.27],
+      ],
+      0.017,
+      8,
+    );
+    /* мотор: блок, красная крышка, впуск, турбина и патрубки */
+    P('#6a6d72', 0.42, 1).box(0.04, 0.48, -1.38, 0.56, 0.32, 0.34, 0.025);
+    P('#4c4f54', 0.42, 1).box(-0.34, 0.42, -1.36, 0.24, 0.26, 0.3, 0.05);
+    P('#a81e16', 0.3).box(0.04, 0.67, -1.38, 0.48, 0.07, 0.21, 0.02);
+    P('#141518', 0.55);
+    for (let i = 0; i < 4; i++) m.box(-0.12 + i * 0.108, 0.715, -1.38, 0.05, 0.03, 0.11, 0.006);
+    P(A, 0.42, 1);
+    for (let i = 0; i < 4; i++) {
+      const x = -0.12 + i * 0.108;
+      m.tube(
+        [
+          [x, 0.62, -1.26],
+          [x, 0.66, -1.16],
+          [x, 0.62, -1.1],
+        ],
+        0.02,
+        7,
+      );
+    }
+    m.box(0.04, 0.61, -1.09, 0.48, 0.09, 0.09, 0.03);
+    P('#7a5c42', 0.32, 1).push(0.27, 0.48, -1.62).sphere(0.085, 14, 9).pop();
+    P('#1c3f9c', 0.3);
+    m.tube(
+      [
+        [0.27, 0.48, -1.67],
+        [0.42, 0.48, -1.78],
+        [0.33, 0.36, -1.9],
+      ],
+      0.03,
+      8,
+    );
+    m.tube(
+      [
+        [-0.33, 0.36, -1.9],
+        [-0.44, 0.5, -1.74],
+        [-0.36, 0.7, -1.45],
+        [-0.2, 0.64, -1.11],
+      ],
+      0.03,
+      8,
+    );
+    P('#26282c', 0.5, 1).box(0, 0.47, -1.83, 0.66, 0.34, 0.04, 0.004);
+    P(A, 0.42, 1);
+    for (const s of [-1, 1]) m.box(s * 0.355, 0.47, -1.83, 0.05, 0.36, 0.055, 0.008);
+    m.box(0, 0.35, -1.9, 0.6, 0.15, 0.05, 0.006);
+    P(B, 0.42, 1).box(0, 0.44, -1.94, 1.06, 0.1, 0.045, 0.01);
+    P('#d7dbcd', 0.55).box(0.42, 0.7, -1.08, 0.14, 0.13, 0.1, 0.02);
+    P('#ee6a17', 0.85).tube(
+      [
+        [-0.5, 0.7, -1.09],
+        [-0.3, 0.74, -1.24],
+        [0.1, 0.75, -1.28],
+        [0.3, 0.72, -1.14],
+      ],
+      0.009,
+      6,
+    );
+    m.refine(0.2);
+    const front = [0, m.i.length];
+    /* корма: балка бампера на двух опорах */
+    P(B, 0.42, 1).box(0, 0.42, 1.62, 1.12, 0.1, 0.05, 0.01);
+    for (const s of [-1, 1]) P('#2b2e33', 0.6).box(s * 0.44, 0.42, 1.42, 0.08, 0.11, 0.4, 0.012);
+    m.refine(0.3, front[1]);
+    /* последнее поле у машины — свечение фар и фонарей */
+    m.b.fill(0);
+    const g = m.gpu();
+    g.front = front;
+    g.rear = [front[1], m.i.length - front[1]];
+    return g;
+  }
+  const PM = M4.id(),
+    QM = M4.id(),
+    drawR = (g, [o, n]) => {
+      gl.bindVertexArray(g.vao);
+      gl.drawElements(gl.TRIANGLES, n, g.type, o * (g.type === gl.UNSIGNED_INT ? 4 : 2));
+    };
+  /* Части битой машины и где они сейчас: на месте, на петле или на земле. fn(часть, матрица, обломок) */
+  function eachPart(base, eye, fn) {
+    for (const k in PART) {
+      const p = PART[k];
+      if (p.st > 1) continue;
+      /* антикрыло стоит на двери багажника, зеркала — на передних дверях */
+      const on = p.st ? p : PART[RIDE[k]];
+      fn(p.id, on?.st === 1 ? M4.mul(PM, base, hingeM(QM, on)) : base);
+    }
+    for (const j of JUNK) if (PART[j.k] && vlen(vsub(j.p, eye)) < 110) fn(PART[j.k].id, junkM(PM, j), 1);
+  }
+  function wreckUse(VP, eye, base, ck) {
+    const p = carUse(VP, eye, base, ck ? 1 : 0, PROGS.card);
+    bind(UNIT.uT3, CRK.t);
+    u1(p, 'uDq', 1);
+    u4(p, 'uFl', 0, 0, 0, -1e4);
+    gl.uniform1i(p.u.uPm, 0);
+    gl.uniform1fv(p.u.uWn, DM.win);
+    gl.uniform1fv(p.u.uLb, DM.lamp);
+    gl.uniform1fv(p.u.uTl, DM.tail);
+    return p;
+  }
+  function drawWreck(VP, eye) {
+    const ck = CARS.view === 1,
+      base = ck ? M4.mul(HOODM, RD.carM, HOODL) : RD.carM,
+      G = CARG.wreck,
+      L = CARG.lod[RD.q > 1 ? 0 : 1],
+      near = hypot(eye[0] - RD.carM[12], eye[2] - RD.carM[14]) < 5.4;
+    let mask = 0;
+    for (const k in PART) if (PART[k].st) mask |= 1 << PART[k].id;
+    /* без дыр изнанка кузова не видна */
+    const open = mask || (!ck && DM.win.some((w, i) => i && w)),
+      p = wreckUse(VP, eye, base, ck),
+      part = (id, s) => G.rng[id][s][1] && carPart(G.rng[id][s]);
+    gl.bindVertexArray(G.vao);
+    if (open) gl.disable(gl.CULL_FACE);
+    part(14, 0);
+    if (!ck) {
+      part(0, 0);
+      /* стенка салона вырезана там, где открыта дверь. Она двойная, поэтому изнанку не рисуем */
+      gl.enable(gl.CULL_FACE);
+      gl.uniform1i(p.u.uPm, mask);
+      part(13, 0);
+      gl.uniform1i(p.u.uPm, 0);
+      if (open) gl.disable(gl.CULL_FACE);
+    }
+    eachPart(base, eye, (id, M, junk) => {
+      if (ck && !junk && id !== 1) return;
+      um(p, 'uM', M);
+      u1(p, 'uMask', junk ? 0 : 1);
+      if (ck) u1(p, 'uClip', junk ? 0 : 1);
+      part(id, 0);
+      if (id === 6 && (junk || near)) part(id, 4);
+    });
+    um(p, 'uM', base);
+    u1(p, 'uMask', 1);
+    if (ck) u1(p, 'uClip', 1);
+    if (mask & 6) drawR(CARG.inner, CARG.inner.front);
+    if (!ck && mask & 72) drawR(CARG.inner, CARG.inner.rear);
+    /* колёса */
+    gl.bindVertexArray(CARG.vao);
+    gl.enable(gl.CULL_FACE);
+    u1(p, 'uDq', 0);
+    if (!ck) wheelMats();
+    u3(p, 'uMud', [min(1, 0.2 + 1.3 * CARS.mud), CARS.wet, 0]);
+    for (let i = 0; i < 4; i++) {
+      const w = WHL[i],
+        t = DM.w[i],
+        W = CAR.W[i],
+        d = abs(w.sp - (w.sp0 ?? w.sp)) % (2 * PI);
+      w.sp0 = w.sp;
+      if (ck) continue;
+      if (!t.lost) {
+        u1(p, 'uSpin', min(d, 2 * PI - d, 1));
+        um(p, 'uM', WM[i]);
+        /* спущенная шина расплющивается о землю */
+        if (t.air < 1 && W.on) {
+          const h = M4.pt(WM[i], 0, 0, 0);
+          u4(p, 'uFl', W.nx, W.ny, W.nz, W.nx * h[0] + W.ny * h[1] + W.nz * h[2] - WR + 0.005 + FLATR * (1 - t.air));
+        }
+        carPart(t.rim ? L.rim : L.wheel);
+        u4(p, 'uFl', 0, 0, 0, -1e4);
+        u1(p, 'uSpin', 0);
+      }
+      um(p, 'uM', CM[i]);
+      carPart(L.caliper);
+    }
+    u1(p, 'uMask', 0);
+    if (ck) u1(p, 'uClip', 0);
+    for (const j of JUNK)
+      if (typeof j.k === 'number' && vlen(vsub(j.p, eye)) < 110) {
+        um(p, 'uM', j.k & 1 ? junkM(PM, j) : M4.mul(PM, junkM(QM, j), M4.trs(0, 0, 0, 0, PI, 0)));
+        carPart(DM.w[j.k].rim ? L.rim : L.wheel);
+      }
+    gl.disable(gl.CULL_FACE);
+  }
+  function drawWreckGlass(VP, eye) {
+    const p = wreckUse(VP, eye, RD.carM, 0),
+      G = CARG.wreck,
+      /* у обломков альфа кадра не меняется: она говорит сглаживанию, что точка едет вместе с машиной */
+      pass = s => {
+        const f = (id, M, junk) => {
+          if (!G.rng[id][s][1]) return;
+          um(p, 'uM', M);
+          u1(p, 'uMask', junk ? 0 : 1);
+          gl.colorMask(true, true, true, !junk);
+          carPart(G.rng[id][s]);
+        };
+        f(0, RD.carM);
+        eachPart(RD.carM, eye, f);
+      };
+    gl.bindVertexArray(G.vao);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    pass(1);
+    u1(p, 'uClip', -1);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    pass(2);
+    u1(p, 'uClip', 0);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    pass(2);
+    pass(3);
+    gl.colorMask(true, true, true, true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
   }
@@ -6318,7 +7062,10 @@ void main(){
     T(kmh + '', 522, 373, 80);
     T('км/ч', 520, 424, 42, 600);
     T(delta, 1043, 394, 70, 700, 'center', delta[0] === '+' ? '#eef1f8' : '#7df08a');
-    if (warn) T(warn, 1043, 290, 40, 800, 'center', '#ffcf3a');
+    if (warn) {
+      const bad = warn[0] === '!';
+      T(bad ? warn.slice(1) : warn, 1043, 290, warn.length > 7 ? 35 : 40, 800, 'center', bad ? '#ff5a45' : '#ffcf3a');
+    }
     if (!DSP.t) DSP.t = texCanvas(g.canvas, { an: 4 });
     else upCanvas(DSP.t, g.canvas);
   }
@@ -7721,7 +8468,7 @@ void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;flo
     return texCanvas(g.canvas, { lin: 1, an: 4, straight: 1 });
   }
   const VS_GLASS = `in vec3 aP;uniform mat4 uM,uVP;out vec3 P,O;void main(){O=aP;P=(uM*vec4(aP,1.)).xyz;gl_Position=uVP*vec4(P,1.);}`;
-  const FS_GLASS = `in vec3 P,O;uniform sampler2D uT0,uT1,uT2,uT3,uNz;uniform vec2 uPx,uTx;uniform vec3 uLg,uLb;uniform float uDirt,uSide,uT;uniform vec4 uGw;out vec4 o;
+  const FS_GLASS = `in vec3 P,O;uniform sampler2D uT0,uT1,uT2,uT3,uT4,uNz;uniform vec2 uPx,uTx;uniform vec3 uLg,uLb;uniform float uDirt,uSide,uT,uCr;uniform vec4 uGw;out vec4 o;
 void main(){vec2 s=gl_FragCoord.xy*uPx;vec4 sc=texture(uT2,s);float vis=1.-smoothstep(.62,.985,sc.a);if(vis<.01)discard;
  vec3 q=O-vec3(-.37,1.10,.35);float w=-q.y*${sin(PIT0).toFixed(6)}-q.z*${cos(PIT0).toFixed(6)};vec2 px=vec2(836.+1000.*q.x/w,470.5-1000.*(q.y*${cos(PIT0).toFixed(6)}-q.z*${sin(PIT0).toFixed(6)})/w);
  if(uSide>.5){vec2 u=O.zy*vec2(1.7,1.7);float n=texture(uNz,u*3.).r*.5+texture(uNz,u*11.).g*.5,e=smoothstep(1.02,.90,O.y)*.5;float m=smoothstep(.60,.74,n+e*.35)*.7+.05;o=vec4((uLb*.55+uLg*.25)*m,m)*vis;return;}
@@ -7734,6 +8481,8 @@ void main(){vec2 s=gl_FragCoord.xy*uPx;vec4 sc=texture(uT2,s);float vis=1.-smoot
  float am=mud*.94,af=clamp(film,0.,1.)*.62*(1.-am);vec3 c=mc*am+fc*af;float a=am+af;
  /* капли воды */
  float dr=smoothstep(.25,.75,b.b*.9+y.b)*(1.-am);if(dr>.02){vec2 g=vec2(texture(uT0,uv+vec2(e.x*1.5,0.)).b-texture(uT0,uv-vec2(e.x*1.5,0.)).b,texture(uT0,uv+vec2(0.,e.y*1.5)).b-texture(uT0,uv-vec2(0.,e.y*1.5)).b);vec3 rf=texture(uT2,s-g*.055).rgb*.85+blur*.16;c=mix(c,rf,dr*.75);a=mix(a,1.,dr*.75);}
+ /* трещины: грани ловят свет дороги, мутное пятно закрывает обзор */
+ if(uCr>0.){vec4 k=texture(uT4,vec2((O.x+.85)/1.7,((O.z+.9)/.7809+.03)/.69));float l=k.r*.85,f=clamp(k.g*(.5+.7*n2),0.,.9),e=texture(uNz,O.xz*9.).r;e=.5+3.*e*e*e;vec3 w=uLg*.9+blur*1.5+.004;c=c*(1.-f)+w*.7*f;a=f+a*(1.-f);c=c*(1.-l)+w*e*l;a=l+a*(1.-l);}
  o=vec4(c+blur*.012,a)*vis;}`;
   /* свежие брызги: точки с рваными краями в слой dyn */
   const VS_SPLAT = `in vec4 aI;in vec4 aJ;out vec2 q;out vec4 k;void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.;q=c*1.4;k=aJ;float a=aJ.x*6.283;vec2 d=mat2(cos(a),sin(a),-sin(a),cos(a))*(c*1.4)*aI.zw;gl_Position=vec4(aI.xy*2.-1.+d*2.,0.,1.);}`;
@@ -7745,7 +8494,97 @@ void main(){float a=atan(q.y,q.x)*.15915,r=length(q),n=texture(uNz,vec2(a,k.x*3.
   const FS_WIPE = `in vec2 v;uniform vec4 uGw,uW[2];uniform vec2 uA;uniform float uK;out vec4 o;
 void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(470.5-px.y)/1000.;vec3 d=vec3(x,y*${cos(PIT0).toFixed(6)}-${sin(PIT0).toFixed(6)},-${cos(PIT0).toFixed(6)}-y*${sin(PIT0).toFixed(6)});float t=.825/(d.y-.8*d.z);vec2 g=vec2(-.37+d.x*t,(.35+d.z*t+.90)/.7809);float m=0.;
  for(int i=0;i<2;i++){vec2 e=g-uW[i].xy;float r=length(e),a=atan(e.y,e.x);m=max(m,step(r,uW[i].z)*step(.05,r)*step(uA.x,a)*step(a,uA.y));}o=vec4(0.,0.,0.,m*uK);}`;
+  /* ── Трещины лобового стекла ──
+     Рисунок общий для вида из салона и снаружи: красный канал — линии, зелёный — помутнение. Копится от удара к удару */
+  const CRK = { g: null, t: null, lv: 0 };
+  function buildCracks(q) {
+    CRK.g = canvas(q ? 2048 : 1024, q ? 832 : 416);
+    CRK.g.fillStyle = '#000';
+    CRK.g.fillRect(0, 0, CRK.g.w, CRK.g.h);
+    CRK.t = texCanvas(CRK.g.canvas, { lin: 1, straight: 1 });
+  }
+  function clearCracks() {
+    if (!CRK.lv) return;
+    CRK.lv = 0;
+    CRK.g.globalCompositeOperation = 'source-over';
+    CRK.g.fillStyle = '#000';
+    CRK.g.fillRect(0, 0, CRK.g.w, CRK.g.h);
+    upCanvas(CRK.t, CRK.g.canvas, { straight: 1 });
+  }
+  /* довести повреждение стекла до уровня lv (0…1) ударом в точку x по ширине, м */
+  function crackTo(lv, x) {
+    if (lv < CRK.lv + 0.07) return;
+    const d = lv - CRK.lv;
+    CRK.lv = DM.win[0] = lv;
+    crackStar(d, x);
+    /* сильный удар оставляет два очага */
+    if (d > 0.4) crackStar(d * 0.6, x + (x > 0 ? -1 : 1) * (0.3 + rnd0() * 0.25));
+    upCanvas(CRK.t, CRK.g.canvas, { straight: 1 });
+    EV.push(['glass', 0.35 + 0.5 * d, 0, -0.7]);
+  }
+  function crackStar(d, x) {
+    const g = CRK.g,
+      k = g.w / 1.7,
+      px = g.w / 1024,
+      X = (x + rs3(0.12) + 0.85) * k,
+      Y = g.h - (0.17 + rnd0() * 0.3) * k,
+      n = (11 + d * 13 + rnd0() * 4) | 0,
+      R = [];
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = g.lineJoin = 'round';
+    /* трещина тоньше к концу */
+    const line = (P, w, a) => {
+      const m = P.length - 1,
+        c = min(4, m);
+      for (let q = 0; q < c; q++) {
+        const i0 = floor((q * m) / c),
+          i1 = floor(((q + 1) * m) / c);
+        g.strokeStyle = `rgba(255,0,0,${a * (1 - (0.65 * q) / c)})`;
+        g.lineWidth = w * px * (1 - (0.55 * q) / c);
+        g.beginPath();
+        for (let i = i0; i <= i1; i++) i === i0 ? g.moveTo(...P[i]) : g.lineTo(...P[i]);
+        g.stroke();
+      }
+    };
+    /* лучи плавно гнутся и изредка ветвятся под острым углом */
+    const ray = (x0, y0, a, L, w) => {
+      const P = [[x0, y0]],
+        t = rs3(0.9);
+      let l = 0,
+        b = a;
+      while (l < L) {
+        const s = (0.01 + rnd0() * 0.016) * k;
+        b += rs3(0.13) + (t * s) / k;
+        x0 += cos(b) * s;
+        y0 += sin(b) * s;
+        l += s;
+        P.push([x0, y0]);
+        if (w > 0.95 && l > 0.05 * k && rnd0() < 0.035)
+          ray(x0, y0, b + (rnd0() < 0.5 ? -1 : 1) * (0.25 + rnd0() * 0.4), (L - l) * (0.3 + rnd0() * 0.5), w * 0.65);
+      }
+      line(P, w, 0.5 + rnd0() * 0.45);
+      return P;
+    };
+    /* длинных лучей мало, коротких много */
+    for (let i = 0; i < n; i++) R.push(ray(X, Y, ((i + rnd0() * 0.8) / n) * TAU, (0.07 + d * (0.12 + 0.85 * rnd0() ** 2.2)) * k, 1 + rnd0() * 0.7));
+    /* паутина: дужки между соседними лучами, гуще у места удара */
+    for (let c = 1; c < 5 + d * 13; c++)
+      for (let i = 0; i < n; i++) {
+        const a = R[i][c],
+          b = R[(i + 1) % n][c + (rnd0() < 0.3 ? 1 : 0)];
+        if (a && b && rnd0() < 0.85 - c * 0.035)
+          line([a, [(a[0] + b[0]) / 2 + rs3(2) * px, (a[1] + b[1]) / 2 + rs3(2) * px], b], 0.8, 0.75 - c * 0.02);
+      }
+    /* у самого удара стекло белеет в крошку */
+    const f = g.createRadialGradient(X, Y, 0, X, Y, (0.03 + d * 0.16) * k);
+    f.addColorStop(0, `rgba(0,255,0,${0.4 + 0.5 * d})`);
+    f.addColorStop(0.3, `rgba(0,255,0,${0.12 + 0.25 * d})`);
+    f.addColorStop(1, 'rgba(0,255,0,0)');
+    g.fillStyle = f;
+    g.fillRect(0, 0, g.w, g.h);
+  }
   function buildGlass(q) {
+    buildCracks(q);
     GLS.base = glassTexture(q);
     const W = q ? 1536 : 1024,
       H = Math.round((W * GW.h) / GW.w);
@@ -7879,6 +8718,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     u3(p, 'uLg', CKS.glass);
     u3(p, 'uLb', CKS.side);
     u1(p, 'uDirt', CKS.dirt);
+    bind(UNIT.uT4, CRK.t);
+    u1(p, 'uCr', CRK.lv);
     u4(p, 'uGw', GW.x, GW.y, GW.w, GW.h);
     u1(p, 'uSide', 1);
     drawM(GLS.side);
@@ -8224,17 +9065,22 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       locked = wr > slipC || (C.gear > 1 && wr > 1500);
     let target = max(1450, locked ? wr : max(wr, slipC));
     if (C.hold) target = 1400 + 4000 * C.thr;
+    /* повреждения: null, пока механика цела, — тогда шаг считается ровно как раньше */
+    const hurt = DM.mech ? DM : null;
+    if (hurt && hurt.dead) target = 0;
     C.rpm = damp(C.rpm, target, C.shiftT > 0 ? 26 : 34, h);
     C.boost = damp(C.boost, sat(C.thr * 1.15) * smooth(1700, 3600, C.rpm), C.thr > 0.3 ? 3.6 : 7, h);
+    if (hurt) C.boost = min(C.boost, hurt.tur);
     if (C.rpm > P.rpmMax) C.cut = 0.035;
     C.cut -= h;
     C.shiftT -= h;
     C.shiftWait -= h;
     let Te = 0;
-    const meshed = C.shiftT <= 0 && !C.hold && !C.sel;
+    const meshed = C.shiftT <= 0 && !C.hold && !C.sel && !(hurt && hurt.dead);
     /* задняя короткая: тянет сразу, но быстрее 40 км/ч не едет */
     if (meshed && C.cut <= 0)
       Te = C.gear < 0 ? 235 * C.thr * sat((11.4 - abs(vf)) / 4) : curve(P.tq, max(C.rpm, 2200)) * (0.42 + 0.58 * C.boost) * C.thr;
+    if (hurt) Te *= hurt.pow;
     /* торможение мотором всегда против вращения колёс */
     if (meshed) Te -= (1 - C.thr) * (18 + 0.0105 * C.rpm) * sat(wr / 1800) * clamp((omD * G) / 40, -1, 1);
     C.load = Te / (C.gear < 0 ? 260 : 430);
@@ -8271,11 +9117,14 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         w.ny = l;
         w.nz = n1 * l;
       }
-      const up = max(0.25, R[4]),
-        yc = (g + WR / w.ny - by) / up,
+      const D = hurt && hurt.w[w.i],
+        /* спущенная шина и голый диск ниже целого колеса */
+        rad = D ? WR - FLATR * (1 - D.air + D.rim) : WR,
+        up = max(0.25, R[4]),
+        yc = (g + rad / w.ny - by) / up,
         c0 = WR - P.sag,
         c = yc - c0;
-      w.on = c > 0 && R[4] > 0.2 ? 1 : 0;
+      w.on = c > 0 && R[4] > 0.2 && !(D && D.lost) ? 1 : 0;
       const cc = clamp(c, 0, P.sag + P.bump + 0.06),
         dc = clamp((cc - w.c) / h, -4, 4);
       w.dc = lerp(w.dc, dc, 0.45);
@@ -8289,6 +9138,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       w.wet = s.wet;
       w.mu = s.mu;
       w.rr = s.rr;
+      if (D) {
+        w.mu *= lerp(0.55, 1, D.air) * (1 - 0.25 * D.rim) * (1 - 0.5 * min(0.5, abs(D.cam)));
+        w.rr += 0.13 * (1 - D.air) + 0.08 * D.rim + 0.25 * min(0.2, hypot(D.dx, D.dz));
+      }
       w.s = w.near.s;
       w.d = w.near.d;
     }
@@ -8297,7 +9150,15 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       const i = w.i,
         k = PHLOAD[i] / P.sag,
         f = i < 2,
-        o = W[i ^ 1];
+        o = W[i ^ 1],
+        D = hurt && hurt.w[i];
+      if (D && D.lost) {
+        /* колеса нет: полуось крутится вхолостую */
+        airN++;
+        w.om = o.om;
+        w.N = w.st = w.kap = w.alp = w.slip = w.slv = 0;
+        continue;
+      }
       let N = 0;
       if (w.on) {
         N = k * w.c + (w.dc > 0 ? 2900 : 4300) * w.dc + (f ? P.arb[0] : P.arb[1]) * (w.c - o.c);
@@ -8305,9 +9166,15 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         if (bs > 0) N += bs * 190000 + max(0, w.dc) * 4200;
         N = clamp(N, 0, 26000);
       } else airN++;
-      if (w.on && w.dc > 2.2 && w.c > P.sag + P.bump - 0.03) EV.push(['bump', w.dc, i]);
+      if (w.on && w.dc > 2.2 && w.c > P.sag + P.bump - 0.03) {
+        EV.push(['bump', w.dc, i]);
+        /* пружина сжата до упора, а машина ещё падает */
+        const fall = -(vx * w.nx + vy * w.ny + vz * w.nz) - 4.2;
+        if (DM.lv > 1 && fall > 0) knock(i, fall);
+      }
       w.N = N;
-      const sg = (w.st = f ? st + (st * w.x > 0 ? ack : -ack * 0.3) : 0),
+      w.st = f ? st + (st * w.x > 0 ? ack : -ack * 0.3) : 0;
+      const sg = D ? w.st + D.toe + (f ? hurt.pull : 0) : w.st,
         sn = sin(sg),
         cs = cos(sg);
       /* направление качения и поперечная ось в плоскости земли */
@@ -8387,7 +9254,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     /* воздух: сопротивление и прижим */
     addF(-0.52 * spd * vx, -0.52 * spd * vy, -0.52 * spd * vz, 0, 0, 0);
     {
-      const df = 0.5 * vf * vf;
+      const df = 0.5 * DM.df * vf * vf;
       addF(-R[3] * df, -R[4] * df, -R[5] * df, R[6] * 0.12, R[7] * 0.12, R[8] * 0.12);
     }
     /* помощь: гасит разворот при большом угле заноса */
@@ -8403,7 +9270,9 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
 
     /* ── кузов о землю ── */
     C.scrape = 0;
-    for (const c of HULL) {
+    /* на боку и на крыше машина опирается на землю каркасом, а не точками */
+    NB.gnd = DM.lv > 0 && R[4] < 0.75;
+    for (const c of NB.gnd ? [] : hurt && hurt.hull ? hurt.hull : HULL) {
       const lx = c[0] - cx,
         ly = c[1] - cy,
         lz = c[2] - cz,
@@ -8419,10 +9288,16 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         uz = vz + wx * ry - wy * rx,
         N = clamp(pen * 95000 - uy * 5200, 0, 60000),
         t = hypot(ux, uz) + 0.3,
-        fr = (0.42 * N) / t;
+        fr = ((c[3] || 0.42) * N) / t; /* ступица без колеса роет гравий: у неё своё трение */
       addF(-ux * fr, N, -uz * fr, rx, ry, rz);
       C.scrape = max(C.scrape, min(1, N / 9000) * min(1, t / 6));
       if (uy < -1.6) EV.push(['thud', -uy, 0]);
+      /* удар днищем или углом гнёт кузов вверх */
+      if (DM.lv && uy < -2.8) {
+        const n = groundN(px + rx, pz + rz),
+          un = -(ux * n[0] + uy * n[1] + uz * n[2]) - 2.8;
+        if (un > 0) dent(c, vmul([R[1], R[4], R[7]], min(un, 5) * h * 1.3), 0.55);
+      }
     }
 
     /* ── интегрирование ── */
@@ -8454,7 +9329,8 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     C.w[1] = R[1] * a + R[4] * b + R[7] * c;
     C.w[2] = R[2] * a + R[5] * b + R[8] * c;
     integrateQ(C.q, C.w, h);
-    if (NEARBY.length) trees();
+    if (DM.lv) crush(h);
+    else if (NEARBY.length) trees();
     gearbox(h, inp, spd);
     C.tick = (C.tick | 0) + 1;
   }
@@ -8766,9 +9642,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
         for (let a = 0; a < 3; a++) f.w[a] *= 0.74;
         if (hypot(...f.v) < 0.5 && f.t > 1.2 && abs(u[1]) < 0.25) FLY.splice(i, 1);
         else if (abs(u[1]) >= 0.25) {
-          const ax = vcross(u, [0, 1, 0]);
-          f.w[0] -= ax[0] * 3;
-          f.w[2] -= ax[2] * 3;
+          const ax = vcross(u, [0, 1, 0]),
+            k = u[1] > 0 ? 3 : -3;
+          f.w[0] -= ax[0] * k;
+          f.w[2] -= ax[2] * k;
         }
       }
       if (f.t > 7) FLY.splice(i, 1);
@@ -8841,6 +9718,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     for (let i = 0; i < n; i++) physStep(h, I);
     if (NEARPR.length) breakProps();
     if (FLY.length) flyProps(dt);
+    damageStep(dt);
     C.hit = damp(C.hit, 0, 2.2, dt);
     C.kmh = abs(C.vx) * 3.6;
     nearest(C.p[0], C.p[2], C.near);
@@ -8925,28 +9803,1389 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     return API;
   }
 
+  const FLATR = 0.055; /* на столько проседает спущенная шина, м */
+  /* ═══════════════════════════════════════════════════════════════════════════
+   15а. ПОВРЕЖДЕНИЯ: кузов — каркас из узлов и балок, как в BeamNG. Обшивка упирается
+   в препятствие, балки сжимаются, выше предела мнутся навсегда, ещё дальше рвутся.
+   Машину останавливает ровно та сила, которую держат балки. Из сдвига узлов следует
+   остальное: вмятины, отлетевшие части, выбитые колёса, пробитый радиатор, фары, стёкла.
+   Пока машина ни во что не упёрлась, каркас спит и на езду не влияет.
+   ═══════════════════════════════════════════════════════════════════════════ */
+  const DM = {
+    lv: 2 /* 0 — выключены, 1 — только кузов, 2 — полные */,
+    on: 0 /* машина помята: рисуется мнущимися шейдерами */,
+    mech: 0 /* задета механика: физика берёт поправки отсюда */,
+    dirty: 0 /* узлы сдвинулись: нужен осмотр */,
+    stale: 0 /* поле смятия в текстуре устарело */,
+    w: [0, 1, 2, 3].map(() => ({ dx: 0, dy: 0, dz: 0, toe: 0, cam: 0, air: 1, leak: 0, rim: 0, lost: 0, hit: 0 })),
+    lamp: new Float32Array(4).fill(1),
+    tail: new Float32Array(2).fill(1),
+    win: new Float32Array(6),
+    light: 1,
+    aim: 0,
+    nose: 0,
+    df: 1,
+    pull: 0,
+    say: [],
+  };
+  /* прочность: пределы опор и балок, Н; жёсткость, Н/м */
+  const TOUGH = { end: 2500, cage: 24e3, engine: 60e3, wheel: 20e3, hard: 14, beam: 9e3, k: 1.8e6, d: 500 };
+  /* мелочь на кронштейнах: точка, радиус, сколько держит */
+  const PARTN = [
+    { k: 'mirL', p: [-0.88, 0.92, -0.66], r: 0.05, F: 1500 },
+    { k: 'mirR', p: [0.88, 0.92, -0.66], r: 0.05, F: 1500 },
+    { k: 'wing', p: [-0.55, 1.27, 1.66], r: 0.05, F: 5000 },
+    { k: 'wing', p: [0.55, 1.27, 1.66], r: 0.05, F: 5000 },
+    { k: 'scoop', p: [0, 1.31, -0.2], r: 0.05, F: 4000 },
+  ];
+
+  /* ── Каркас ── */
+  const NB = { n: 0, m: 0, on: 0, W: 0, J: 0, t: 9, G: 0, c0: 0, gnd: false, Jw: [0, 0, 0, 0] },
+    SK = { n: 0 } /* точки касания: обшивка, колёса, навесное и сами узлы */,
+    NBS = 8; /* подшагов на шаг физики: 1920 Гц */
+  const F64 = n => new Float64Array(n);
+  /* Разреженный набор: каждый раз берётся точка, самая далёкая от уже взятых, — ложится ровно, как плитка.
+     Вторая половина машины зеркальна, поэтому расстояние считается и до отражения */
+  function spread(C, gap, P = []) {
+    const dist = (a, b) => min(hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), a[0] && b[0] ? hypot(a[0] + b[0], a[1] - b[1], a[2] - b[2]) : 9),
+      D = C.map(c => P.reduce((a, p) => min(a, dist(c, p)), 9) / gap(...c));
+    for (;;) {
+      let b = 0;
+      for (let i = 1; i < C.length; i++) if (D[i] > D[b]) b = i;
+      if (!(D[b] > 1)) return P;
+      const p = C[b];
+      P.push(p);
+      for (let i = 0; i < C.length; i++) D[i] = min(D[i], dist(C[i], p) / gap(...C[i]));
+    }
+  }
+  const twins = P => P.flatMap(p => (p[0] ? [p, [-p[0], p[1], p[2]]] : [p]));
+  /* f — расстояние до поверхности кузова, skin — точки обшивки (половина x ≥ 0), чуть утопленные внутрь */
+  function buildFrame({ sdf: f, skin }) {
+    const r = RNG(4242),
+      e = 0.012;
+    /* шаг узлов: концы и борта гуще, крыша и пол реже */
+    const gap = (x, y, z) => (z < -0.95 ? 0.205 : z > 1.15 ? 0.225 : y > 0.98 ? 0.34 : x > 0.55 ? 0.25 : 0.36);
+    /* спуск к поверхности, утопленной на 9 см */
+    const down = p => {
+      let [x, y, z] = p;
+      for (let k = 0; k < 5; k++) {
+        const a = f(x, y, z) + 0.09,
+          gx = p[0] ? f(x + e, y, z) - a + 0.09 : 0,
+          gy = f(x, y + e, z) - a + 0.09,
+          gz = f(x, y, z + e) - a + 0.09,
+          l = a / (hypot(gx, gy, gz) || 1);
+        x -= gx * l;
+        y -= gy * l;
+        z -= gz * l;
+      }
+      return abs(f(x, y, z) + 0.09) < 0.015 ? [x, y, z] : null;
+    };
+    const S = [],
+      V = [];
+    for (let i = 0; i < 1400; i++) {
+      const c = [r() * 0.92, r.r(0.15, 1.35), r.r(-2.2, 1.8)];
+      let p = down(c);
+      if (p && p[0] < 0.11) p = down([0, p[1], p[2]]);
+      if (p) S.push(p);
+      if (f(...c) < -0.22) V.push(c[0] < 0.11 ? [0, c[1], c[2]] : c);
+    }
+    const Q = twins(spread(V, gap, spread(S, gap))),
+      ns = Q.length;
+    /* колесо — жёсткий треугольник: перед, зад и верх обода. По нему видны вылет, схождение и развал */
+    for (const z of [-AXZ, AXZ]) for (const s of [-1, 1]) Q.push([s * 0.79, 0.33, z - 0.21], [s * 0.79, 0.33, z + 0.21], [s * 0.77, 0.56, z]);
+    const nw = Q.length;
+    for (const p of PARTN) Q.push(p.p);
+    const n = Q.length;
+    Object.assign(NB, {
+      n,
+      ns,
+      nw,
+      X: F64(n * 3),
+      x: F64(n * 3),
+      u: F64(n * 3),
+      A: F64(n * 3),
+      ms: F64(n),
+      Fa: F64(n),
+      Ka: F64(n),
+      st: F64(n),
+      off: new Uint8Array(n),
+    });
+    /* прочность по длине: мягкие концы, жёсткая клетка посередине, мотор — почти монолит */
+    const cage = z => smooth(-1.05, -0.7, z) * smooth(1.4, 1, z),
+      deep = z => (z < 0 ? 0.6 * smooth(-2.05, -1.1, z) : 0.5 * smooth(1.72, 1.15, z));
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = Q[i],
+        c = cage(z),
+        w = i >= ns && i < nw,
+        eng = i < ns && z < -0.95 && z > -1.6 && abs(x) < 0.42 && y > 0.25 && y < 0.72,
+        /* листы крыши и дверей снаружи каркаса мягче */
+        soft = y > 1.04 ? 0.45 : abs(x) > 0.6 ? 0.55 : 1;
+      NB.X.set(Q[i], i * 3);
+      NB.ms[i] = w || eng ? 9 : i < ns ? 4 : 2;
+      NB.Fa[i] = w ? TOUGH.wheel : i >= nw ? PARTN[i - nw].F : eng ? TOUGH.engine : lerp(TOUGH.end * (1 + deep(z)), TOUGH.cage * soft, c);
+      NB.Ka[i] = w ? 1.6e6 : i >= nw ? 1.5e5 : eng ? 2.5e6 : lerp(1.6e5, 4e6, c);
+    }
+    /* балки: ко всем соседям, если отрезок не выходит из кузова */
+    const B = [],
+      wi = i => floor((i - ns) / 3);
+    for (let i = 0; i < nw; i++)
+      for (let j = i + 1; j < nw; j++) {
+        const a = Q[i],
+          b = Q[j],
+          l = hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+          z = (a[2] + b[2]) / 2;
+        if (i >= ns) {
+          if (wi(i) === wi(j)) B.push([i, j, l, 12, 2]);
+          continue;
+        }
+        if (j >= ns) {
+          /* кузов и колесо толкают друг друга, но не держат */
+          if (l < 0.42) B.push([i, j, l, 0.3, 1]);
+          continue;
+        }
+        if (l > 1.75 * gap((abs(a[0]) + abs(b[0])) / 2, (a[1] + b[1]) / 2, z)) continue;
+        if ([0.3, 0.5, 0.7].some(t => f(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)) > 0.03)) continue;
+        B.push([i, j, l, lerp(1, 2.2, cage(z)) * (1 + deep(z)), 1]);
+      }
+    const m = B.length;
+    Object.assign(NB, { m, i: new Uint16Array(m), j: new Uint16Array(m), L0: F64(m), L: F64(m), K: F64(m), Y: F64(m), al: new Uint8Array(m) });
+    B.forEach(([i, j, l, s, g], k) => {
+      NB.i[k] = i;
+      NB.j[k] = j;
+      NB.L0[k] = l;
+      NB.K[k] = TOUGH.k * g * min(1.3, 0.3 / l);
+      NB.Y[k] = TOUGH.beam * s;
+    });
+    /* точки касания: [x, y, z, радиус, метка, узлы, веса]; метка 0 — кузов, 1–4 — колёса, дальше навесное */
+    const T = [];
+    for (const p of twins(spread(skin, (x, y) => (y > 1 ? 0.2 : 0.135)))) T.push([...p, 0.03, 0, ...tie(p)]);
+    for (let w = 0; w < 4; w++) {
+      const s = w & 1 ? 1 : -1,
+        z0 = w < 2 ? -AXZ : AXZ,
+        k = ns + w * 3;
+      for (const x of [0.68, 0.76, 0.84])
+        for (const a of [-25, 0, 30, 60, 120, 150, 180, 205]) {
+          const z = -cos(a * DEG) * 0.29,
+            y = sin(a * DEG) * 0.29,
+            c = y / 0.23,
+            d = z / 0.21;
+          T.push([s * x, 0.33 + y, z0 + z, 0.035, 1 + w, [k, k + 1, k + 2, k], [(1 - c - d) / 2, (1 - c + d) / 2, c, 0]]);
+        }
+    }
+    PARTN.forEach((p, i) => T.push([...p.p, p.r, 5 + i, [nw + i, nw, nw, nw], [1, 0, 0, 0]]));
+    /* узлы под обшивкой: тонкий ствол, проткнувший борт, не проскочит насквозь */
+    for (let i = 0; i < ns; i++) T.push([...Q[i], 0.07, 0, [i, i, i, i], [1, 0, 0, 0]]);
+    const q = T.length;
+    Object.assign(SK, {
+      n: q,
+      X: F64(q * 3),
+      x: F64(q * 3),
+      r: F64(q),
+      tag: new Uint8Array(q),
+      k: new Uint16Array(q * 4),
+      w: F64(q * 4),
+      im: F64(q),
+      sc: F64(q),
+      dt: F64(q),
+    });
+    T.forEach(([x, y, z, r, t, k, w], i) => {
+      SK.X.set([x, y, z], i * 3);
+      SK.r[i] = r;
+      SK.tag[i] = t;
+      SK.k.set(k, i * 4);
+      SK.w.set(w, i * 4);
+      SK.im[i] = w.reduce((a, v, o) => a + (v * v) / NB.ms[k[o]], 0);
+    });
+    healFrame();
+    return NB;
+  }
+  /* четыре ближайших узла кузова и их веса */
+  function tie(p, n = 4) {
+    const D = [];
+    for (let i = 0; i < NB.ns; i++) D.push([hypot(NB.X[i * 3] - p[0], NB.X[i * 3 + 1] - p[1], NB.X[i * 3 + 2] - p[2]), i]);
+    D.sort((u, v) => u[0] - v[0]);
+    const N = D.slice(0, n),
+      W = N.map(d => 1 / (d[0] * d[0] + 0.002)),
+      s = W.reduce((u, v) => u + v, 0);
+    return [N.map(d => d[1]), W.map(w => w / s)];
+  }
+  function healFrame() {
+    NB.x.set(NB.X);
+    NB.A.set(NB.X);
+    NB.L.set(NB.L0);
+    NB.al.fill(1);
+    for (const a of [NB.u, NB.st, NB.off, NB.Jw, SK.sc, SK.dt]) a.fill(0);
+    SK.x.set(SK.X);
+    NB.W = NB.on = NB.J = NB.G = NB.c0 = 0;
+    NB.t = 9;
+  }
+  /* силы балок и опор, сдвиг узлов за dt; машина за это время получила прибавку скорости (ax…, bx…) */
+  function relax(dt, ax, ay, az, bx, by, bz) {
+    const { x, u, X, A, ms, Fa, Ka, st, i: I, j: J, L0, L, K, Y, al } = NB;
+    let W = 0;
+    for (let k = 0; k < NB.m; k++) {
+      if (!al[k]) continue;
+      const i = I[k],
+        j = J[k],
+        a = i * 3,
+        b = j * 3,
+        dx = x[b] - x[a],
+        dy = x[b + 1] - x[a + 1],
+        dz = x[b + 2] - x[a + 2],
+        l = sqrt(dx * dx + dy * dy + dz * dz) + 1e-9,
+        nx = dx / l,
+        ny = dy / l,
+        nz = dz / l,
+        s = K[k];
+      let y = Y[k],
+        q = s * (l - L[k]);
+      if (q > y) {
+        const p = (q - y) / s;
+        L[k] += p;
+        W += p * y;
+        st[i] += p;
+        st[j] += p;
+        q = y;
+        if (L[k] > L0[k] * 1.6) al[k] = 0;
+      } else if (q < 0) {
+        /* смятая балка упирается сама в себя и твердеет */
+        const c = 0.5 - l / L0[k];
+        if (c > 0) y *= 1 + c * c * 90;
+        if (q < -y) {
+          const p = (q + y) / s;
+          L[k] += p;
+          W -= p * y;
+          st[i] -= p;
+          st[j] -= p;
+          q = -y;
+        }
+      }
+      q += TOUGH.d * ((u[b] - u[a]) * nx + (u[b + 1] - u[a + 1]) * ny + (u[b + 2] - u[a + 2]) * nz);
+      q *= dt;
+      const p = q / ms[i],
+        o = q / ms[j];
+      u[a] += nx * p;
+      u[a + 1] += ny * p;
+      u[a + 2] += nz * p;
+      u[b] -= nx * o;
+      u[b + 1] -= ny * o;
+      u[b + 2] -= nz * o;
+    }
+    const cy = PHC.cg[1],
+      cz = PHC.cg[2],
+      dm = 1 - 14 * dt;
+    let U = 0;
+    for (let i = 0, q = 0; i < NB.n; i++, q += 3) {
+      const px = x[q],
+        py = x[q + 1] - cy,
+        pz = x[q + 2] - cz,
+        k = Ka[i];
+      let ex = A[q] - x[q],
+        ey = A[q + 1] - x[q + 1],
+        ez = A[q + 2] - x[q + 2];
+      const e = sqrt(ex * ex + ey * ey + ez * ez),
+        sx = A[q] - X[q],
+        sy = A[q + 1] - X[q + 1],
+        sz = A[q + 2] - X[q + 2],
+        /* чем глубже вмятина, тем больше в неё сложено металла */
+        F = Fa[i] * (1 + (sx * sx + sy * sy + sz * sz) * TOUGH.hard);
+      if (k * e > F) {
+        /* опора поползла */
+        const t = 1 - F / (k * e);
+        A[q] -= ex * t;
+        A[q + 1] -= ey * t;
+        A[q + 2] -= ez * t;
+        ex *= 1 - t;
+        ey *= 1 - t;
+        ez *= 1 - t;
+        W += F * e * t;
+      }
+      const c = (k * dt) / ms[i];
+      let a = (u[q] - ax - by * pz + bz * py) * dm + ex * c,
+        b = (u[q + 1] - ay - bz * px + bx * pz) * dm + ey * c,
+        d = (u[q + 2] - az - bx * py + by * px) * dm + ez * c;
+      const v = a * a + b * b + d * d;
+      if (v > 3600) {
+        const t = 60 / sqrt(v);
+        a *= t;
+        b *= t;
+        d *= t;
+      }
+      if (v > U) U = v;
+      u[q] = a;
+      u[q + 1] = b;
+      u[q + 2] = d;
+      x[q] += a * dt;
+      x[q + 1] += b * dt;
+      x[q + 2] += d * dt;
+    }
+    NB.W += W;
+    return U;
+  }
+  const CN = { n: 0, cap: 640, i: new Uint16Array(640), o: new Int16Array(640), p: F64(640) },
+    OB = [];
+  /* где сейчас точки касания */
+  function skinNow() {
+    const { x, X } = NB,
+      { k, w } = SK;
+    for (let i = 0, q = 0, o = 0; i < SK.n; i++, q += 3, o += 4) {
+      let a = SK.X[q],
+        b = SK.X[q + 1],
+        c = SK.X[q + 2];
+      for (let e = o; e < o + 4; e++) {
+        const j = k[e] * 3,
+          v = w[e];
+        a += v * (x[j] - X[j]);
+        b += v * (x[j + 1] - X[j + 1]);
+        c += v * (x[j + 2] - X[j + 2]);
+      }
+      SK.x[q] = a;
+      SK.x[q + 1] = b;
+      SK.x[q + 2] = c;
+    }
+  }
+  /* Удар. Вызывается в конце шага физики вместо жёсткого столкновения: возвращается в начало шага
+     и проходит его заново мелкими подшагами вместе с узлами */
+  function crush(h) {
+    const C = CAR,
+      R = C.R,
+      P = PHC,
+      { x, X, u, ms } = NB,
+      [px, py, pz] = [C.p[0] - C.v[0] * h, C.p[1] - C.v[1] * h, C.p[2] - C.v[2] * h],
+      loc = (a, b, c) => [R[0] * a + R[1] * b + R[2] * c, R[3] * a + R[4] * b + R[5] * c, R[6] * a + R[7] * b + R[8] * c],
+      ux = R[1],
+      uy = R[4],
+      uz = R[7],
+      cy = P.cg[1],
+      cz = P.cg[2];
+    OB.length = CN.n = 0;
+    for (const t of NEARBY) {
+      const dx = t[0] - px,
+        dz = t[1] - pz;
+      if (hypot(dx, dz) > 2.5 + t[2]) continue;
+      const l = loc(dx, 0, dz);
+      OB.push({ x: l[0], y: l[1] + cy, z: l[2] + cz, r: max(t[2], 0.08), top: (t[3] ?? 99) - py });
+    }
+    if (!OB.length && !NB.gnd && !NB.on) return;
+    const reach = hypot(...C.v) * h + 0.05,
+      S = SK.x;
+    skinNow();
+    const put = (i, o, p = 0) => {
+      if (CN.n >= CN.cap) return;
+      CN.i[CN.n] = i;
+      CN.p[CN.n] = p;
+      CN.o[CN.n++] = o;
+    };
+    if (OB.length)
+      for (let i = 0, q = 0; i < SK.n; i++, q += 3) {
+        if (SK.tag[i] && NB.off[SK.k[i * 4]]) continue;
+        for (let o = 0; o < OB.length; o++) {
+          const O = OB[o],
+            ex = S[q] - O.x,
+            ey = S[q + 1] - O.y,
+            ez = S[q + 2] - O.z,
+            e = ex * ux + ey * uy + ez * uz,
+            d = O.r + SK.r[i] + reach;
+          if (e < O.top && ex * ex + ey * ey + ez * ez - e * e < d * d) put(i, o);
+        }
+      }
+    /* лежащая машина опирается на землю той же обшивкой: крыша и стойки мнутся там, где стоят */
+    let gn = null;
+    if (NB.gnd) {
+      const N = groundN(px, pz),
+        g0 = groundH(px, pz, GN);
+      gn = loc(N[0], N[1], N[2]);
+      for (let i = 0, q = 0; i < SK.n; i++, q += 3) {
+        if (SK.tag[i] && NB.off[SK.k[i * 4]]) continue;
+        const a = S[q],
+          b = S[q + 1] - cy,
+          c = S[q + 2] - cz,
+          Y = py + R[1] * a + R[4] * b + R[7] * c - SK.r[i];
+        if (Y > g0 + 0.8) continue;
+        const p = (groundH(px + R[0] * a + R[3] * b + R[6] * c, pz + R[2] * a + R[5] * b + R[8] * c, GN) - Y) * N[1];
+        if (p > -reach) put(i, -1, p);
+      }
+    }
+    if (!CN.n && !NB.on) return;
+    const dt = h / NBS;
+    let [vx, vy, vz] = loc(...C.v),
+      [wx, wy, wz] = loc(...C.w),
+      sx = 0,
+      sy = 0,
+      sz = 0,
+      U = 0,
+      J = 0,
+      Jo = 0,
+      vh = 0,
+      hx = 0,
+      hz = 0;
+    const v0 = [vx, vy, vz],
+      w0 = [wx, wy, wz],
+      { k: SKk, w: SKw } = SK;
+    for (let s = 0; s < NBS; s++) {
+      let ax = 0,
+        ay = 0,
+        az = 0,
+        bx = 0,
+        by = 0,
+        bz = 0;
+      for (let c = 0; c < CN.n; c++) {
+        const i = CN.i[c],
+          o = CN.o[c],
+          q = i * 3,
+          k0 = i * 4,
+          a0 = SKk[k0] * 3,
+          a1 = SKk[k0 + 1] * 3,
+          a2 = SKk[k0 + 2] * 3,
+          a3 = SKk[k0 + 3] * 3,
+          e0 = SKw[k0],
+          e1 = SKw[k0 + 1],
+          e2 = SKw[k0 + 2],
+          e3 = SKw[k0 + 3],
+          sX = SK.X[q] + e0 * (x[a0] - X[a0]) + e1 * (x[a1] - X[a1]) + e2 * (x[a2] - X[a2]) + e3 * (x[a3] - X[a3]),
+          sY =
+            SK.X[q + 1] + e0 * (x[a0 + 1] - X[a0 + 1]) + e1 * (x[a1 + 1] - X[a1 + 1]) + e2 * (x[a2 + 1] - X[a2 + 1]) + e3 * (x[a3 + 1] - X[a3 + 1]),
+          sZ =
+            SK.X[q + 2] + e0 * (x[a0 + 2] - X[a0 + 2]) + e1 * (x[a1 + 2] - X[a1 + 2]) + e2 * (x[a2 + 2] - X[a2 + 2]) + e3 * (x[a3 + 2] - X[a3 + 2]),
+          ry = sY - cy,
+          rz = sZ - cz,
+          Vx = vx + wy * rz - wz * ry + e0 * u[a0] + e1 * u[a1] + e2 * u[a2] + e3 * u[a3],
+          Vy = vy + wz * sX - wx * rz + e0 * u[a0 + 1] + e1 * u[a1 + 1] + e2 * u[a2 + 1] + e3 * u[a3 + 1],
+          Vz = vz + wx * ry - wy * sX + e0 * u[a0 + 2] + e1 * u[a1 + 2] + e2 * u[a2 + 2] + e3 * u[a3 + 2];
+        let nx, ny, nz, pen, vn;
+        if (o < 0) {
+          nx = gn[0];
+          ny = gn[1];
+          nz = gn[2];
+          vn = Vx * nx + Vy * ny + Vz * nz;
+          pen = CN.p[c];
+          CN.p[c] -= vn * dt;
+        } else {
+          const O = OB[o];
+          nx = sX - O.x;
+          ny = sY - O.y;
+          nz = sZ - O.z;
+          const e = nx * ux + ny * uy + nz * uz;
+          nx -= e * ux;
+          ny -= e * uy;
+          nz -= e * uz;
+          const d = sqrt(nx * nx + ny * ny + nz * nz) + 1e-9,
+            up = O.top - e;
+          pen = O.r + SK.r[i] - d;
+          if (up < pen) {
+            /* камень, пень, брёвна: до верха ближе, чем до бока, — машина лежит на них */
+            pen = up;
+            nx = ux;
+            ny = uy;
+            nz = uz;
+          } else {
+            nx /= d;
+            ny /= d;
+            nz /= d;
+          }
+          vn = Vx * nx + Vy * ny + Vz * nz;
+        }
+        if (pen <= 0) continue;
+        const dv = min(pen * 60, 0.8) - vn;
+        if (dv <= 0) continue;
+        const m = 1 / SK.im[i],
+          j = m * dv,
+          tx = Vx - vn * nx,
+          ty = Vy - vn * ny,
+          tz = Vz - vn * nz,
+          tl = sqrt(tx * tx + ty * ty + tz * tz) + 1e-9,
+          jt = min((o < 0 ? 0.55 : 0.42) * j, m * tl) / tl,
+          jx = nx * j - tx * jt,
+          jy = ny * j - ty * jt,
+          jz = nz * j - tz * jt;
+        for (let e = k0; e < k0 + 4; e++) {
+          const w = SKw[e];
+          if (!w) continue;
+          const n = SKk[e],
+            g = w / ms[n];
+          u[n * 3] += jx * g;
+          u[n * 3 + 1] += jy * g;
+          u[n * 3 + 2] += jz * g;
+        }
+        ax += jx / P.m;
+        ay += jy / P.m;
+        az += jz / P.m;
+        /* тангаж и крен гасим вдвое, иначе от ствола машина прыгает, как мяч */
+        const f = o < 0 ? 1 : 0.5;
+        bx += ((ry * jz - rz * jy) / P.I[0]) * f;
+        by += (rz * jx - sX * jz) / P.I[1];
+        bz += ((sX * jy - ry * jx) / P.I[2]) * f;
+        J += j;
+        if (-vn > vh) {
+          vh = -vn;
+          hx = sX;
+          hz = sZ;
+        }
+        if (tl > 0.4) (o < 0 ? SK.dt : SK.sc)[i] += j * min(tl, 12) * 0.0016;
+        if (o >= 0) {
+          const g = SK.tag[i];
+          Jo += j;
+          /* колесо: энергия удара, а не импульс, — если просто упереться в дерево и газовать, шина цела */
+          if (g && g < 5) NB.Jw[g - 1] -= j * min(0, nx * (vx + wy * rz - wz * ry) + ny * (vy + wz * sX - wx * rz) + nz * (vz + wx * ry - wy * sX));
+        }
+      }
+      vx += ax;
+      vy += ay;
+      vz += az;
+      wx += bx;
+      wy += by;
+      wz += bz;
+      sx += vx - v0[0];
+      sy += vy - v0[1];
+      sz += vz - v0[2];
+      U = relax(dt, ax, ay, az, bx, by, bz);
+      /* препятствие стоит, машина едет: в осях машины сдвигается оно */
+      for (const O of OB) {
+        const rx = O.x,
+          ry = O.y - cy,
+          rz = O.z - cz;
+        O.x -= (vx + wy * rz - wz * ry) * dt;
+        O.y -= (vy + wz * rx - wx * rz) * dt;
+        O.z -= (vz + wx * ry - wy * rx) * dt;
+      }
+    }
+    const wd = (a, b, c) => [R[0] * a + R[3] * b + R[6] * c, R[1] * a + R[4] * b + R[7] * c, R[2] * a + R[5] * b + R[8] * c],
+      dp = wd(sx * dt, sy * dt, sz * dt),
+      nv = wd(vx, vy, vz);
+    for (let i = 0; i < 3; i++) {
+      C.acc[i] += (nv[i] - C.v[i]) / h;
+      C.p[i] += dp[i];
+    }
+    C.v = nv;
+    C.w = wd(clamp(wx, -9, 9), clamp(wy, -9, 9), clamp(wz, -9, 9));
+    integrateQ(C.q, wd((wx - w0[0]) / 2, (wy - w0[1]) / 2, (wz - w0[2]) / 2), h);
+    /* звук и тряска: новое касание — удар, дальше хруст сминаемого металла */
+    const g = J / P.m / h / 9.81;
+    if (J > 0 && NB.t > 0.2) {
+      NB.G = 0;
+      NB.c0 = CRK.lv;
+    }
+    NB.G = max(NB.G, g);
+    if (Jo > 0) {
+      if (vh > 0.7) EV.push(['crash', vh, hx, hz]);
+      C.hit = max(C.hit, sat(g / 26));
+      C.hitX = hx;
+    } else if (J > 0 && vh > 1.2) EV.push([vh > 3 ? 'crash' : 'thud', vh * 0.8, hx, hz]);
+    if (J > 0 && NB.gnd) C.scrape = max(C.scrape, min(1, g) * sat(hypot(...C.v) / 6));
+    NB.J = J;
+    NB.t = J > 0 ? 0 : NB.t + h;
+    NB.on = J > 0 || (U > 0.004 && NB.t < 0.5) ? 1 : 0;
+    if (!NB.on) u.fill(0);
+    DM.dirty = 1;
+  }
+
+  /* ── Навесное: панели, антикрыло, зеркала ──
+     st: 0 — на месте, 1 — болтается на петле, 2 — оторвано.
+     pin — замки, hin — петли: точка и сдвиг кузова в ней, который их рвёт, м.
+     o, ax, hi — петля: точка, ось и предел раскрытия; c, h — середина и полуразмеры обломка */
+  const PART = {
+    hood: {
+      id: 1,
+      n: ['Капот открылся', 'Капот оторвало'],
+      m: 14,
+      c: [0, 0.82, -1.5],
+      h: [0.7, 0.1, 0.6],
+      pin: [
+        [-0.42, 0.7, -1.98, 0.08],
+        [0.42, 0.7, -1.98, 0.08],
+      ],
+      hin: [
+        [-0.6, 0.88, -0.96, 0.17],
+        [0.6, 0.88, -0.96, 0.17],
+      ],
+      o: [0, 0.935, -0.9],
+      ax: [1, 0, 0],
+      hi: 1.95,
+    },
+    fb: {
+      id: 2,
+      n: ['Передний бампер висит', 'Передний бампер потерян'],
+      m: 9,
+      c: [0, 0.36, -1.94],
+      h: [0.85, 0.2, 0.2],
+      pin: [
+        [-0.8, 0.4, -1.68, 0.13],
+        [0.8, 0.4, -1.68, 0.13],
+      ],
+      ax: [0, 0, 1],
+      hi: 0.2,
+    },
+    rb: {
+      id: 3,
+      n: ['Задний бампер висит', 'Задний бампер потерян'],
+      m: 9,
+      c: [0, 0.42, 1.68],
+      h: [0.82, 0.2, 0.12],
+      pin: [
+        [-0.78, 0.42, 1.6, 0.13],
+        [0.78, 0.42, 1.6, 0.13],
+      ],
+      ax: [0, 0, 1],
+      hi: 0.2,
+    },
+    dl: door(4, 'левая передняя', 'левую переднюю', -1, 20, -0.79, 0.21, -0.29, 0.49),
+    dr: door(5, 'правая передняя', 'правую переднюю', 1, 20, -0.79, 0.21, -0.29, 0.49),
+    tg: {
+      id: 6,
+      n: ['Багажник открылся', 'Дверь багажника оторвало'],
+      m: 16,
+      c: [0, 0.85, 1.6],
+      h: [0.57, 0.34, 0.14],
+      pin: [[0, 0.56, 1.7, 0.1]],
+      hin: [
+        [-0.45, 1.17, 1.28, 0.14],
+        [0.45, 1.17, 1.28, 0.14],
+      ],
+      o: [0, 1.21, 1.25],
+      ax: [-1, 0, 0],
+      hi: 1.2,
+    },
+    bl: door(7, 'левая задняя', 'левую заднюю', -1, 17, 0.25, 1.02, 0.68, 0.46),
+    br: door(8, 'правая задняя', 'правую заднюю', 1, 17, 0.25, 1.02, 0.68, 0.46),
+    wing: { id: 9, n: ['', 'Антикрыло потеряно'], m: 8, c: [0, 1.26, 1.5], h: [0.6, 0.07, 0.24], nod: [2, 3], lim: 0.09 },
+    mirL: { id: 10, n: ['', 'Левое зеркало сбито'], m: 1.5, c: [-0.86, 0.9, -0.67], h: [0.07, 0.06, 0.08], nod: [0], lim: 0.05 },
+    mirR: { id: 11, n: ['', 'Правое зеркало сбито'], m: 1.5, c: [0.86, 0.9, -0.67], h: [0.07, 0.06, 0.08], nod: [1], lim: 0.05 },
+    scoop: { id: 12, n: ['', ''], m: 2, c: [0, 1.31, -0.2], h: [0.17, 0.04, 0.2], nod: [4], lim: 0.06 },
+  };
+  /* боковая дверь: s — сторона, петли у края a, замок у края b, середина и полудлина — c и l */
+  function door(id, n, v, s, m, a, b, c, l) {
+    return {
+      id,
+      n: [`${n[0].toUpperCase() + n.slice(1)} дверь открылась`, `${v[0].toUpperCase() + v.slice(1)} дверь оторвало`],
+      m,
+      c: [s * 0.79, 0.72, c],
+      h: [0.07, 0.48, l],
+      pin: [[s * 0.82, 0.68, b, 0.06]],
+      hin: [[s * 0.82, 0.58, a + 0.04, 0.2]],
+      o: [s * 0.84, 0.6, a],
+      ax: [0, s, 0],
+      hi: 1.15,
+    };
+  }
+  const WNAME = ['Переднее левое', 'Переднее правое', 'Заднее левое', 'Заднее правое'],
+    /* фары: по две линзы в блоке */
+    LAMPS = [
+      [-0.66, 0.63, -1.8],
+      [-0.54, 0.61, -1.92],
+      [0.54, 0.61, -1.92],
+      [0.66, 0.63, -1.8],
+    ],
+    TAILS = [
+      [-0.62, 0.74, 1.62],
+      [0.62, 0.74, 1.62],
+    ],
+    /* окна: лобовое (четыре угла), заднее, потом левые и правые — передние и задние */
+    WINS = [
+      [
+        [-0.56, 0.97, -0.96],
+        [0.56, 0.97, -0.96],
+        [-0.5, 1.18, -0.56],
+        [0.5, 1.18, -0.56],
+      ],
+      [
+        [-0.42, 1.04, 1.44],
+        [0.42, 1.04, 1.44],
+      ],
+      [[-0.68, 1.04, -0.15]],
+      [[-0.67, 1.06, 0.7]],
+      [[0.68, 1.04, -0.15]],
+      [[0.67, 1.06, 0.7]],
+    ],
+    GUTS = { rad: [0, 0.46, -1.88], eng: [0, 0.5, -1.3], tur: [0.28, 0.42, -1.48] };
+  const TIES = new Map(); /* точка → узлы и веса: считаются один раз */
+  /* сдвиг кузова в точке, м */
+  function shiftAt(p) {
+    let T = TIES.get(p);
+    if (!T) TIES.set(p, (T = tie(p)));
+    const { x, X } = NB,
+      d = [0, 0, 0];
+    for (let q = 0; q < 4; q++) {
+      const i = T[0][q] * 3,
+        w = T[1][q];
+      for (let a = 0; a < 3; a++) d[a] += w * (x[i + a] - X[i + a]);
+    }
+    return d;
+  }
+  const bent = p => vlen(shiftAt(p)),
+    nodeShift = i => [NB.x[i * 3] - NB.X[i * 3], NB.x[i * 3 + 1] - NB.X[i * 3 + 1], NB.x[i * 3 + 2] - NB.X[i * 3 + 2]];
+  /* точка в осях машины → мир */
+  function toWorld(p) {
+    const C = CAR,
+      R = C.R,
+      [a, b, c] = vsub(p, PHC.cg);
+    return [C.p[0] + R[0] * a + R[3] * b + R[6] * c, C.p[1] + R[1] * a + R[4] * b + R[7] * c, C.p[2] + R[2] * a + R[5] * b + R[8] * c];
+  }
+  /* новая машина. junk — оставить обломки там, где они лежат */
+  function healCar(junk) {
+    healFrame();
+    for (const k in PART) Object.assign(PART[k], { st: 0, a: 0, av: 0, wear: 0, q: [0, 0, 0, 1], piv: PART[k].o, dir: PART[k].ax });
+    DM.w.forEach((w, i) => {
+      Object.assign(w, { dx: 0, dy: 0, dz: 0, toe: 0, cam: 0, air: 1, leak: 0, rim: 0, lost: 0, hit: 0, shred: 0 });
+      CAR.W[i].x = (i & 1 ? 1 : -1) * TRX;
+      CAR.W[i].z = i < 2 ? -AXZ : AXZ;
+    });
+    DM.lamp.fill(1);
+    DM.tail.fill(1);
+    DM.win.fill(0);
+    DM.weak = DM.lamp.map((_, i) => (i % 3 ? 0.06 : 0.09) + rnd0() * 0.07); /* у каждой фары свой запас, крайние глубже в крыле */
+    Object.assign(DM, {
+      on: 0,
+      mech: 0,
+      dirty: 0,
+      light: 1,
+      aim: 0,
+      nose: 0,
+      df: 1,
+      pull: 0,
+      hull: null,
+      cool: 1,
+      leak: 0,
+      temp: 88,
+      eng: 1,
+      tur: 1,
+      pow: 1,
+      dead: 0,
+      warm: 0,
+      mis: 0,
+      stale: 1,
+      zone: [0, 0, 0, 0, 0],
+      pct: 0,
+      cost: 0,
+      G: [0, -9.8, 0],
+    });
+    DM.say.length = 0;
+    if (!junk) JUNK.length = 0;
+    clearCracks();
+  }
+
+  /* ── Осмотр после удара: что из-за сдвига узлов сломалось ── */
+  function assess() {
+    const full = DM.lv > 1,
+      C = CAR;
+    if (NB.W > 60 || !DM.on) {
+      let s = 0;
+      for (let i = 0; i < SK.n; i++) s = max(s, SK.sc[i], SK.dt[i]);
+      if (NB.W > 60 || s > 0.25) DM.on = 1;
+    }
+    for (const k in PART) {
+      const p = PART[k];
+      if (p.st > 1) continue;
+      if (p.nod) {
+        if (p.nod.some(i => vlen(nodeShift(NB.nw + i)) > p.lim)) drop(k);
+        continue;
+      }
+      const gone = p.pin.map(q => bent(q) > q[3]),
+        n = gone.filter(Boolean).length;
+      if (p.hin ? p.hin.every(q => bent(q) > q[3]) : n > 1) {
+        drop(k);
+        continue;
+      }
+      if (n && !p.st) {
+        p.st = 1;
+        p.av = k === 'hood' ? 2.2 : 1;
+        if (!p.hin) {
+          /* бампер повис на той стороне, что уцелела */
+          const s = gone[0] ? 1 : -1;
+          p.o = [s * 0.8, 0.45, p.pin[0][2]];
+          p.ax = [0, 0, s];
+        }
+        DM.say.push(p.n[0]);
+        EV.push(['clank', 1, p.c[0], p.c[2]]);
+      }
+      if (p.st) p.piv = vadd(p.o, shiftAt(p.o));
+    }
+    if (full)
+      for (let i = 0; i < 4; i++) {
+        const w = DM.w[i];
+        if (w.lost) continue;
+        const k = NB.ns + i * 3,
+          a = nodeShift(k),
+          b = nodeShift(k + 1),
+          t = nodeShift(k + 2);
+        w.dx = clamp((a[0] + b[0]) / 2, -0.2, 0.2);
+        w.dy = clamp((a[1] + b[1]) / 2, -0.05, 0.1);
+        w.dz = clamp((a[2] + b[2]) / 2, -0.24, 0.24);
+        w.toe = clamp(atan2(a[0] - b[0], 0.42 + b[2] - a[2]), -0.6, 0.6);
+        w.cam = clamp(atan2(t[0] - (a[0] + b[0]) / 2, 0.23), -0.5, 0.5);
+        w.hit += NB.Jw[i];
+        const off = hypot(w.dx, w.dz);
+        if (off > 0.004 || abs(w.toe) > 0.004) DM.mech = 1;
+        C.W[i].x = (i & 1 ? 1 : -1) * TRX + w.dx;
+        C.W[i].z = (i < 2 ? -AXZ : AXZ) + w.dz;
+        if (w.hit > 11e3 && !w.leak) puncture(i, 0.5 + rnd0() * 2);
+        if (hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 2) > 0.27 || w.hit > 75e3) loseWheel(i);
+      }
+    NB.Jw.fill(0);
+    /* фары и фонари. Без механических поломок фары не гаснут: ночью это тоже поломка */
+    LAMPS.forEach((p, i) => {
+      if (full && DM.lamp[i] && bent(p) > DM.weak[i]) {
+        DM.lamp[i] = 0;
+        EV.push(['glass', 0.5, p[0], p[2]]);
+      }
+    });
+    TAILS.forEach((p, i) => {
+      if (DM.tail[i] && bent(p) > 0.07) {
+        DM.tail[i] = 0;
+        EV.push(['glass', 0.4, p[0], p[2]]);
+      }
+    });
+    lampSum();
+    /* стёкла: лобовое — триплекс, оно трескается, остальные высыпаются. При перевороте бьются те, на которых лежит машина */
+    const roll = NB.gnd && NB.G > 7;
+    WINS.forEach((P, i) => {
+      const d = max(...P.map(bent));
+      if (!i) crackTo(sat(max((d - 0.035) * 6, NB.c0 * 0.6 + sat((NB.G - 14) / 60))), clamp(C.hitX || 0, -0.6, 0.6));
+      else if (!DM.win[i] && (d > 0.045 || (roll && (C.R[4] < -0.2 ? i > 1 : -C.R[1] * P[0][0] > 0.3)))) smash(i);
+    });
+    if (full) guts();
+    survey();
+  }
+  /* свет: каждая из четырёх линз даёт свою долю; без фар остаются габариты */
+  function lampSum() {
+    let s = 0,
+      a = 0;
+    for (let i = 0; i < 4; i++) {
+      s += DM.lamp[i] / 4;
+      a += (DM.lamp[i] / 4) * LAMPS[i][0];
+    }
+    DM.light = 0.16 + 0.84 * s;
+    DM.aim = s > 0.05 && s < 0.99 ? (a / s) * 0.8 : 0;
+    DM.nose = clamp(max(shiftAt(LAMPS[1])[2], shiftAt(LAMPS[2])[2]), 0, 1);
+  }
+  function smash(i) {
+    if (DM.win[i]) return;
+    DM.win[i] = 1;
+    const p = WINS[i][0];
+    EV.push(['glass', 1, p[0], p[2], [i === 1 ? 0 : p[0], p[1], p[2]]]);
+  }
+  function puncture(i, rate) {
+    const w = DM.w[i];
+    if (w.leak || w.lost) return;
+    w.leak = rate;
+    DM.on = DM.mech = 1;
+    DM.say.push(WNAME[i] + ' колесо пробито');
+    EV.push(['tyre', 1, CAR.W[i].x, CAR.W[i].z]);
+  }
+  function loseWheel(i) {
+    const w = DM.w[i],
+      W = CAR.W[i];
+    if (w.lost) return;
+    drop(i);
+    w.lost = 1;
+    DM.mech = 1;
+    for (let k = 0; k < 3; k++) NB.off[NB.ns + i * 3 + k] = 1;
+    for (let k = 0; k < NB.m; k++) if (NB.j[k] >= NB.ns + i * 3 && NB.j[k] < NB.ns + i * 3 + 3) NB.al[k] = 0;
+    /* угол машины падает на ступицу: ещё одна точка опоры о землю */
+    DM.hull = (DM.hull || HULL).concat([[W.x * 0.9, 0.2, W.z, 1.7]]);
+    DM.say.push(WNAME[i] + ' колесо оторвано');
+    EV.push(['clank', 2, W.x, W.z]);
+  }
+  /* радиатор течёт, мотор теряет здоровье сразу, турбина — после сильного удара спереди справа */
+  function guts() {
+    const r = bent(GUTS.rad),
+      e = bent(GUTS.eng),
+      t = bent(GUTS.tur);
+    if (r > 0.09) {
+      const l = 0.012 + (r - 0.09) * 0.35;
+      if (!DM.leak) {
+        DM.say.push('Пробит радиатор: мотор греется');
+        EV.push(['hiss', 1, 0, -1.9]);
+      }
+      DM.leak = max(DM.leak, l);
+      DM.mech = 1;
+    }
+    if (e > 0.1) {
+      DM.eng = min(DM.eng, max(0, 1 - (e - 0.1) * 2.4));
+      DM.mech = 1;
+    }
+    if (t > 0.16 && DM.tur > 0.5) {
+      DM.tur = 0.3;
+      DM.mech = 1;
+      DM.say.push('Турбина не дует');
+    }
+  }
+  /* итог для приборов: мятость по зонам (нос, корма, левый и правый борт, крыша), общий процент, время ремонта */
+  function survey() {
+    const S = [0, 0, 0, 0, 0],
+      N = [0, 0, 0, 0, 0];
+    for (let i = 0; i < NB.ns; i++) {
+      const x = NB.X[i * 3],
+        y = NB.X[i * 3 + 1],
+        z = NB.X[i * 3 + 2],
+        k = z < -1.1 ? 0 : z > 1.15 ? 1 : y > 1.04 ? 4 : x < -0.4 ? 2 : x > 0.4 ? 3 : -1;
+      if (k < 0) continue;
+      N[k]++;
+      S[k] += min(0.5, vlen(nodeShift(i)));
+    }
+    for (let k = 0; k < 5; k++) DM.zone[k] = max(DM.zone[k], sat(((S[k] / N[k]) * [4.5, 4.5, 9, 9, 9][k]) ** 0.8));
+    const P = Object.values(PART).reduce((a, p) => a + p.st, 0),
+      L = DM.w.reduce((a, w) => a + (w.lost ? 3 : w.leak ? 1.2 : 0) + min(1, abs(w.toe) * 6 + hypot(w.dx, w.dz) * 5), 0),
+      G = DM.win.reduce((a, v) => a + v, 0) + 1.5 * (4 - DM.lamp.reduce((a, v) => a + v, 0)),
+      M = (1 - DM.eng) * 2 + (DM.leak ? 1 : 0) + (1 - DM.tur),
+      z = DM.zone;
+    DM.pct = max(
+      DM.pct,
+      Math.round(100 * sat(0.26 * z[0] + 0.16 * z[1] + 0.12 * (z[2] + z[3]) + 0.12 * z[4] + 0.018 * P + 0.05 * L + 0.012 * G + 0.11 * M)),
+    );
+    if (DM.on) DM.pct = max(1, DM.pct);
+    DM.cost = !DM.on ? 0 : Math.round(clamp(4 + DM.pct * 0.22 + 0.7 * P + 4.5 * L + 0.6 * G + (DM.lv > 1 ? 8 * M : 0), 5, 60));
+  }
+
+  /* ── Обломки ── */
+  const JUNK = [];
+  const JR = new Float64Array(9);
+  /* что держится на открывающихся панелях и ходит вместе с ними */
+  const RIDE = { wing: 'tg', mirL: 'dl', mirR: 'dr' };
+  /* часть отрывается: дальше летит сама со скоростью того места, где была */
+  function drop(k, kick = 1, mute = 0) {
+    const C = CAR,
+      wheel = typeof k === 'number',
+      p = wheel ? { c: [0, 0, 0], h: [0.1, 0.31, 0.31], m: 22, q: [0, 0, 0, 1] } : PART[k];
+    if (!wheel) {
+      if (p.st > 1) return;
+      p.st = 2;
+      if (p.n[1] && !mute) DM.say.push(p.n[1]);
+      if (p.nod) for (const i of p.nod) NB.off[NB.nw + i] = 1;
+      for (const r in RIDE) if (RIDE[r] === k) drop(r, kick, 1);
+      if (k === 'wing' && DM.lv > 1) DM.df = 0.55;
+      EV.push(['clank', 1.4, p.c[0], p.c[2]]);
+    }
+    const W = wheel ? C.W[k] : null,
+      s = wheel ? [0, 0, 0] : shiftAt(p.c),
+      at = wheel ? [W.x, W.y, W.z] : vadd(p.c, s);
+    /* середина части с учётом того, как она успела повернуться на петле */
+    const l = p.o ? vadd(p.piv, qrot(p.q, vsub(at, p.piv))) : at,
+      q = qmul(C.q, p.q),
+      o = toWorld(l),
+      r = vsub(o, C.p),
+      v = vadd(C.v, vcross(C.w, r)),
+      n = vnorm([l[0], 0.25, l[2] * 0.6]),
+      e = qrot(C.q, n),
+      a = (0.8 + rnd0() * 1.4) * kick;
+    const [hx, hy, hz] = p.h,
+      pts = [];
+    if (wheel) for (let i = 0; i < 12; i++) pts.push([i & 1 ? 0.1 : -0.1, sin((i / 12) * TAU) * 0.31, cos((i / 12) * TAU) * 0.31]);
+    else for (let i = 0; i < 8; i++) pts.push([i & 1 ? hx : -hx, i & 2 ? hy : -hy, i & 4 ? hz : -hz]);
+    JUNK.push({
+      k,
+      p: o,
+      q: [...q],
+      v: vadd(vmul(v, wheel ? 0.92 : 0.86), vmul(e, a)),
+      w: wheel ? vadd(vmul(C.w, 0.5), vmul(qrot(C.q, [1, 0, 0]), clamp(-W.om, -90, 90) * 0.6)) : vadd(vmul(C.w, 0.7), [rs3(2), rs3(2), rs3(2)]),
+      c: wheel ? s : at,
+      m: p.m,
+      I: (p.m * (hx * hx + hy * hy + hz * hz)) / 2.4,
+      cd: wheel ? 0.004 : 0.02 + 0.25 / p.m,
+      pts,
+      z: 0,
+      flat: wheel && DM.w[k].air < 0.5,
+    });
+    DM.on = 1;
+  }
+  const rs3 = a => (rnd0() * 2 - 1) * a;
+  function junkStep(dt) {
+    /* что осталось далеко позади, больше не нужно */
+    if (vlen(vsub(JUNK[0].p, CAR.p)) > 160) JUNK.shift();
+    for (const j of JUNK) {
+      if (j.z > 0.6) continue;
+      const n = clamp(ceil(dt * 120), 1, 4),
+        h = dt / n,
+        N = groundN(j.p[0], j.p[2]),
+        c = cellAt(j.p[0], j.p[2]);
+      for (let s = 0; s < n; s++) {
+        const v = j.v,
+          w = j.w,
+          f = 1 - min(0.5, j.cd * vlen(v) * h);
+        v[1] -= 9.81 * h;
+        for (let a = 0; a < 3; a++) {
+          v[a] *= f;
+          j.p[a] += v[a] * h;
+          w[a] = clamp(w[a] * (1 - 0.5 * h), -60, 60);
+        }
+        integrateQ(j.q, w, h);
+        rotFromQ(JR, j.q);
+        const g = groundH(j.p[0], j.p[2], GN);
+        let hit = 0,
+          up = 0;
+        for (const q of j.pts) {
+          const rx = JR[0] * q[0] + JR[3] * q[1] + JR[6] * q[2],
+            ry = JR[1] * q[0] + JR[4] * q[1] + JR[7] * q[2],
+            rz = JR[2] * q[0] + JR[5] * q[1] + JR[8] * q[2],
+            pen = g - (N[0] * rx + N[2] * rz) / N[1] - j.p[1] - ry;
+          if (pen <= 0) continue;
+          up = max(up, pen);
+          const ux = v[0] + w[1] * rz - w[2] * ry,
+            uy = v[1] + w[2] * rx - w[0] * rz,
+            uz = v[2] + w[0] * ry - w[1] * rx,
+            vn = ux * N[0] + uy * N[1] + uz * N[2];
+          if (vn >= 0) continue;
+          const cx = ry * N[2] - rz * N[1],
+            cy = rz * N[0] - rx * N[2],
+            cz = rx * N[1] - ry * N[0],
+            J = (-(vn < -1 ? 1.28 : 1) * vn) / (1 / j.m + (cx * cx + cy * cy + cz * cz) / j.I),
+            tx = ux - vn * N[0],
+            ty = uy - vn * N[1],
+            tz = uz - vn * N[2],
+            tl = hypot(tx, ty, tz) + 1e-6,
+            jt = min(0.55 * J, tl / (1 / j.m + (rx * rx + ry * ry + rz * rz) / j.I)) / tl,
+            a = N[0] * J - tx * jt,
+            b = N[1] * J - ty * jt,
+            d = N[2] * J - tz * jt;
+          v[0] += a / j.m;
+          v[1] += b / j.m;
+          v[2] += d / j.m;
+          w[0] += (ry * d - rz * b) / j.I;
+          w[1] += (rz * a - rx * d) / j.I;
+          w[2] += (rx * b - ry * a) / j.I;
+          hit = max(hit, -vn);
+        }
+        j.p[1] += min(up, 0.03);
+        if (hit > 2.2 && j.m > 5 && vlen(vsub(j.p, CAR.p)) < 25) EV.push(['clank', min(1, hit / 7), 0, 0]);
+        /* от стволов отскакивает */
+        if (c)
+          for (const t of c.col) {
+            const x = j.p[0] - t[0],
+              z = j.p[2] - t[1],
+              d = hypot(x, z),
+              r = t[2] + 0.28;
+            if (d > r || d < 1e-4 || j.p[1] > (t[3] ?? 99)) continue;
+            const a = (v[0] * x + v[2] * z) / d;
+            j.p[0] += (x / d) * (r - d);
+            j.p[2] += (z / d) * (r - d);
+            if (a < 0) {
+              v[0] -= (1.35 * a * x) / d;
+              v[2] -= (1.35 * a * z) / d;
+            }
+          }
+      }
+      j.z = vlen(j.v) < 0.3 && vlen(j.w) < 0.6 ? j.z + dt : 0;
+    }
+  }
+  /* Петли: открытая панель качается от перегрузок, ветра и собственного веса */
+  function swing(dt) {
+    const C = CAR,
+      R = C.R,
+      A = C.acc,
+      v = C.vx;
+    [0, 3, 6].forEach((k, i) => (DM.G[i] = damp(DM.G[i], clamp(-(A[0] * R[k] + A[1] * R[k + 1] + A[2] * R[k + 2]), -60, 60), 25, dt)));
+    for (const k in PART) {
+      const p = PART[k];
+      if (p.st !== 1) continue;
+      const n = clamp(ceil(dt * 240), 1, 6),
+        h = dt / n,
+        L = vsub(p.c, p.o),
+        d2 = vdot(L, L) - vdot(L, p.ax) ** 2;
+      let hi = p.hi;
+      if (!p.hin) {
+        /* свободный конец бампера падает до земли */
+        const e = toWorld([-p.o[0], 0.24, p.c[2]]),
+          g = e[1] - groundH(e[0], e[2], GN);
+        hi = clamp(g / 1.5, 0.02, 0.3);
+      }
+      for (let s = 0; s < n; s++) {
+        const r = qrot(qaxis(...p.ax, p.a), L);
+        let t = vdot(p.ax, vcross(r, DM.G)) / (1.3 * d2);
+        /* встречный поток поднимает капот и прижимает двери */
+        if (k === 'hood') t += v * abs(v) * 0.09 * sin(p.a + 0.05 + min(0.2, bent(p.pin[0])));
+        else if (p.ax[1]) t -= v * abs(v) * 0.022 * sin(p.a);
+        else if (k === 'tg') t -= v * abs(v) * 0.02 * sin(p.a - 0.2);
+        p.av = (p.av + t * h) * (1 - 1.1 * h);
+        p.a += p.av * h;
+        if (p.a < 0 || p.a > hi) {
+          const e = abs(p.av),
+            top = p.a > hi;
+          p.a = top ? hi : 0;
+          if (e > 1.6) EV.push(['clank', min(1, e / 8), p.c[0], p.c[2]]);
+          if (top && k === 'hood' && e > 4) crackTo(min(1, DM.win[0] + 0.35), 0);
+          if (top && p.ax[1] && e > 9) p.wear = 2;
+          p.av *= -0.3;
+        }
+      }
+      if (k === 'hood' && p.a > 1.1) p.wear += dt * 1.8 * sat((v - 11) / 14);
+      if (!p.hin) {
+        /* волочится по дороге, пока не оторвётся */
+        const on = p.a > hi - 0.02 && abs(v) > 3;
+        p.drag = on ? sat(abs(v) / 14) : 0;
+        if (on) p.wear += dt * abs(v) * 0.005;
+      }
+      p.q = qaxis(...p.ax, p.a);
+      if (p.wear > 1) drop(k, 0.5);
+    }
+  }
+  /* матрица части: на петле — в осях машины, у обломка — в мире */
+  function hingeM(o, p) {
+    M4.qp(o, p.q, vsub(p.piv, qrot(p.q, p.piv)));
+    return o;
+  }
+  function junkM(o, j) {
+    M4.qp(o, j.q, vsub(j.p, qrot(j.q, j.c)));
+    return o;
+  }
+
+  /* ── Износ и жидкости: раз в кадр ── */
+  function wearStep(dt) {
+    const C = CAR,
+      v = hypot(C.v[0], C.v[2]);
+    for (let i = 0; i < 4; i++) {
+      const w = DM.w[i];
+      if (!w.leak || w.lost) continue;
+      if (w.air > 0) w.air = max(0, w.air - w.leak * dt);
+      else if (!w.rim && C.W[i].on) {
+        /* спущенная шина рвётся на ходу и слетает с диска */
+        w.shred = (w.shred || 0) + dt * (v * 0.0016 + C.W[i].slv * 0.004);
+        if (w.shred > 1) {
+          w.rim = 1;
+          w.shred = 0;
+          DM.say.push(WNAME[i] + ' колесо: остался голый диск');
+          EV.push(['tyre', 0.6, C.W[i].x, C.W[i].z, 1]);
+        }
+      }
+    }
+    /* спущенное или оторванное переднее колесо уводит руль в свою сторону */
+    DM.pull = 0;
+    for (let i = 0; i < 2; i++) {
+      const w = DM.w[i];
+      DM.pull += (i ? 1 : -1) * (w.lost ? 0.03 : 0.013 * (1 - w.air) + 0.006 * w.rim);
+    }
+    /* мотор: тепло от нагрузки уносит жидкость. Без неё — перегрев, потеря тяги и клин */
+    if (DM.leak && DM.cool > 0) DM.cool = max(0, DM.cool - DM.leak * dt * (0.5 + 0.5 * sat(C.rpm / 5000)));
+    if (DM.dead) DM.temp = damp(DM.temp, 60, 0.03, dt);
+    else {
+      const q = 0.6 + 3.6 * C.thr * sat(C.rpm / 5500),
+        k = 0.02 + 0.13 * DM.cool * (0.45 + 0.55 * sat(v / 18));
+      DM.temp += (q - (DM.temp - 60) * k * (DM.temp > 88 || DM.cool < 0.3 ? 1 : 0.6)) * dt;
+      DM.temp = clamp(DM.temp, 60, 165);
+      if (DM.temp > 122) DM.eng = max(0, DM.eng - (DM.temp - 122) * 0.0011 * dt * (0.3 + C.thr));
+      if (DM.temp > 112 && !DM.warm) {
+        DM.warm = 1;
+        DM.say.push('Перегрев: берегите мотор, сбросьте газ');
+      }
+      if (DM.eng < 0.06) {
+        DM.dead = 1;
+        DM.eng = 0;
+        DM.say.push('Мотор заклинило');
+        EV.push(['hiss', 1.2, 0, -1.5]);
+        survey();
+      }
+    }
+    /* больной мотор троит */
+    if (DM.mis > 0) DM.mis -= dt;
+    else if (DM.eng < 0.62 && !DM.dead && rnd0() < dt * (0.7 - DM.eng) * 8) DM.mis = 0.05 + rnd0() * 0.13;
+    DM.pow = DM.dead ? 0 : lerp(0.35, 1, sat(DM.eng * 1.15)) * (1 - 0.45 * smooth(114, 140, DM.temp)) * (DM.mis > 0 ? 0.2 : 1);
+  }
+  /* балки привыкают к новой форме */
+  function settle() {
+    const { x } = NB;
+    for (let k = 0; k < NB.m; k++) {
+      const a = NB.i[k] * 3,
+        b = NB.j[k] * 3;
+      NB.L[k] = hypot(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]);
+    }
+    DM.dirty = 1;
+  }
+  /* пробой подвески на скорости v: рычаги гнутся, колесо встаёт косо, шину может пробить */
+  function knock(i, v) {
+    const q = (NB.ns + i * 3) * 3,
+      s = i & 1 ? 1 : -1,
+      d = v * 0.0042;
+    if (DM.w[i].lost) return;
+    DM.w[i].hit += v * 500;
+    for (const [k, v] of [
+      [0, rs3(d * 0.5)],
+      [6, -s * d],
+    ]) {
+      NB.x[q + k] += v;
+      NB.A[q + k] += v;
+    }
+    NB.W += 100;
+    settle();
+  }
+  /* вмятина без препятствия: жёсткое приземление. r — охват, d — сдвиг */
+  function dent(p, d, r = 0.4) {
+    const { x, X, A } = NB;
+    for (let i = 0; i < NB.ns; i++) {
+      const q = i * 3,
+        e = hypot(X[q] - p[0], X[q + 1] - p[1], X[q + 2] - p[2]) / r;
+      if (e > 1) continue;
+      const w = (1 - e * e) ** 2;
+      for (let a = 0; a < 3; a++) {
+        x[q + a] += d[a] * w;
+        A[q + a] += d[a] * w;
+      }
+      NB.st[i] += vlen(d) * w;
+    }
+    NB.W += 100;
+    settle();
+  }
+  /* раз в кадр, после физики */
+  function damageStep(dt) {
+    if (!DM.lv) return;
+    if (DM.dirty) {
+      DM.dirty = 0;
+      DM.stale = 1;
+      assess();
+    }
+    if (JUNK.length) junkStep(dt);
+    if (!DM.on) return;
+    swing(dt);
+    if (DM.lv > 1 && DM.mech) wearStep(dt);
+  }
+
+  /* ── Поле смятия ──
+     Шейдеру узлы не нужны: сдвиг кузова лежит в объёмной текстуре 18×12×36, вершина берёт его по своей
+     исходной точке. Вторая половина объёма — царапины и земля на бортах */
+  const FLD = { nx: 18, ny: 12, nz: 36, lo: [-1.05, 0, -2.3], sz: [2.1, 1.5, 4.2], T: null };
+  function buildField() {
+    const { nx, ny, nz, lo, sz } = FLD,
+      N = nx * ny * nz,
+      K = 6,
+      D = new Float64Array(NB.ns),
+      O = new Uint16Array(NB.ns);
+    FLD.k = new Uint16Array(N * K);
+    FLD.w = new Float32Array(N * K);
+    FLD.d = new Float32Array(N * 8);
+    for (let c = 0, t = 0; c < nz; c++)
+      for (let b = 0; b < ny; b++)
+        for (let a = 0; a < nx; a++, t++) {
+          const x = lo[0] + ((a + 0.5) / nx) * sz[0],
+            y = lo[1] + ((b + 0.5) / ny) * sz[1],
+            z = lo[2] + ((c + 0.5) / nz) * sz[2];
+          let n = 0;
+          /* шесть ближайших узлов вставкой */
+          for (let i = 0; i < NB.ns; i++) {
+            const d = (NB.X[i * 3] - x) ** 2 + (NB.X[i * 3 + 1] - y) ** 2 + (NB.X[i * 3 + 2] - z) ** 2;
+            if (n === K && d >= D[K - 1]) continue;
+            let j = n < K ? n++ : K - 1;
+            for (; j > 0 && D[j - 1] > d; j--) {
+              D[j] = D[j - 1];
+              O[j] = O[j - 1];
+            }
+            D[j] = d;
+            O[j] = i;
+          }
+          let s = 0;
+          for (let j = 0; j < K; j++) s += D[j] = exp((D[0] - D[j]) / 0.035);
+          for (let j = 0; j < K; j++) {
+            FLD.k[t * K + j] = O[j];
+            FLD.w[t * K + j] = D[j] / s;
+          }
+        }
+    /* точки обшивки разносят царапины по соседним ячейкам */
+    FLD.s = [];
+    const W = new Float32Array(N);
+    for (let i = 0; i < SK.n; i++) {
+      if (SK.tag[i] || SK.r[i] > 0.05) continue;
+      const u = [0, 1, 2].map(a => ((SK.X[i * 3 + a] - lo[a]) / sz[a]) * [nx, ny, nz][a] - 0.5),
+        o = u.map(floor);
+      for (let e = 0; e < 8; e++) {
+        const c = o.map((v, a) => v + ((e >> a) & 1)),
+          w = u.reduce((s, v, a) => s * (1 - abs(v - c[a])), 1);
+        if (w < 0.02 || c.some((v, a) => v < 0 || v >= [nx, ny, nz][a])) continue;
+        const t = c[0] + nx * (c[1] + ny * c[2]);
+        W[t] += w;
+        FLD.s.push([i, t, w]);
+      }
+    }
+    for (const s of FLD.s) s[2] /= max(W[s[1]], 0.15);
+    const T = (FLD.T = gl.createTexture());
+    gl.activeTexture(gl.TEXTURE15);
+    gl.bindTexture(gl.TEXTURE_3D, T);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, nx, ny, nz * 2);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
+    gl.activeTexture(gl.TEXTURE0 + UNIT.uDf);
+    gl.bindTexture(gl.TEXTURE_3D, T);
+  }
+  function fillField() {
+    DM.stale = 0;
+    const { nx, ny, nz, k, w, d } = FLD,
+      N = nx * ny * nz,
+      { x, X, st } = NB,
+      n = NB.ns;
+    const S = (FLD.b ||= new Float32Array(n * 4));
+    for (let i = 0; i < n; i++) {
+      S[i * 4] = x[i * 3] - X[i * 3];
+      S[i * 4 + 1] = x[i * 3 + 1] - X[i * 3 + 1];
+      S[i * 4 + 2] = x[i * 3 + 2] - X[i * 3 + 2];
+      S[i * 4 + 3] = min(0.05, st[i] * 0.035); /* складки, м */
+    }
+    for (let t = 0; t < N; t++) {
+      let a = 0,
+        b = 0,
+        c = 0,
+        e = 0;
+      for (let j = t * 6; j < t * 6 + 6; j++) {
+        const v = w[j],
+          o = k[j] * 4;
+        a += v * S[o];
+        b += v * S[o + 1];
+        c += v * S[o + 2];
+        e += v * S[o + 3];
+      }
+      d[t * 4] = a;
+      d[t * 4 + 1] = b;
+      d[t * 4 + 2] = c;
+      d[t * 4 + 3] = e;
+    }
+    /* Капот короче не становится: нос уехал назад — лист встаёт домиком. Считается по столбцам вдоль машины */
+    const cz = z => clamp(floor(((z - FLD.lo[2]) / FLD.sz[2]) * nz), 0, nz - 1),
+      z0 = cz(-2.05),
+      z1 = cz(-0.95);
+    for (let a = 0; a < nx; a++) {
+      const q = 1 - smooth(0.62, 0.86, abs(FLD.lo[0] + ((a + 0.5) / nx) * FLD.sz[0]));
+      if (q <= 0) continue;
+      const at = z => d[(a + nx * (5 + ny * z)) * 4 + 2],
+        c = at(z0) - at(z1);
+      if (c < 0.01) continue;
+      const H = min(0.24, 0.4 * sqrt(c * 0.55)) * q;
+      for (let z = z0; z <= z1; z++) {
+        const u = (z - z0) / (z1 - z0),
+          l = H * (1 - abs(2 * u - 1) ** 1.3);
+        for (let b = 5; b < ny; b++) d[(a + nx * (b + ny * z)) * 4 + 1] += l * (b === 5 ? 0.45 : 1);
+      }
+    }
+    d.fill(0, N * 4);
+    for (const [i, t, v] of FLD.s) {
+      const o = (N + t) * 4;
+      d[o] += v * min(1.5, SK.sc[i]);
+      d[o + 1] += v * min(1.5, SK.dt[i]);
+    }
+    gl.activeTexture(gl.TEXTURE15);
+    gl.bindTexture(gl.TEXTURE_3D, FLD.T);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, nx, ny, nz * 2, gl.RGBA, gl.FLOAT, d);
+  }
+
   /* ═══════════════════════════════════════════════════════════════════════════
    16. ЭФФЕКТЫ: пыль, комья, брызги, искры, взвесь в лучах, ореолы фар
    ═══════════════════════════════════════════════════════════════════════════ */
-  const FXT = { DUST: 0, CLOD: 1, WATER: 2, MIST: 3, SPARK: 4, GRASS: 5, GLARE: 6 };
+  const FXT = { DUST: 0, CLOD: 1, WATER: 2, MIST: 3, SPARK: 4, GRASS: 5, GLARE: 6, STEAM: 7, SMOKE: 8, GLASS: 9, CHIP: 10 };
   const VS_FX =
     GL_LIGHT +
     `in vec4 aI,aJ,aK;uniform mat4 uVP;uniform vec3 uCr,uCu;out vec2 q;flat out vec4 k;out vec3 L;out float vz;
 void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;k=aK;vec3 P=aI.xyz,V=P-uEye;float s=aI.w,ty=floor(aK.y+.5);
- vec3 E=uSkyA*.8+uGndA*.3;if(ty<5.5&&ty!=4.)E+=lamp(P,vec3(0))*.42;for(int i=0;i<2;i++){vec3 d=uPP[i].xyz-P;float r2=dot(d,d);E+=uPC[i]*(i==0?smoothstep(-.2,.7,dot(-d*inversesqrt(r2),uPD)):1.)*.45/(r2+.8);}L=E;
+ vec3 E=uSkyA*.8+uGndA*.3;if(ty!=6.&&ty!=4.)E+=lamp(P,vec3(0))*.42;for(int i=0;i<2;i++){vec3 d=uPP[i].xyz-P;float r2=dot(d,d);E+=uPC[i]*(i==0?smoothstep(-.2,.7,dot(-d*inversesqrt(r2),uPD)):1.)*.45/(r2+.8);}L=E;
  if(aJ.w>0.){vec3 v=aJ.xyz*aJ.w;float l=length(v);vec3 sd=normalize(cross(v+vec3(1e-4),V))*s,al=l>1e-4?v/l*s:uCu*s;P+=v*.5*c.y+al*c.y+sd*c.x;}
- else{float a=aK.z*6.283+aK.w*(aK.z-.5)*1.6;vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*c;if(ty>5.5)r=c;P+=(uCr*r.x+uCu*r.y)*s;}
+ else{float a=aK.z*6.283+aK.w*(aK.z-.5)*1.6;vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*c;if(ty==6.)r=c;P+=(uCr*r.x+uCu*r.y)*s;}
  gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;}`;
   const FS_FX = `in vec2 q;flat in vec4 k;in vec3 L;in float vz;uniform sampler2D uDp,uNz;uniform vec2 uPx,uNF;out vec4 o;
 void main(){float z=texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.,zs=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x)),ty=floor(k.y+.5),r=length(q);
- if(ty>5.5){float f=smoothstep(-.12,.02,zs-vz);float g=exp(-r*r*26.)*1.2+exp(-r*7.)*.35+exp(-abs(q.y)*46.)*exp(-abs(q.x)*3.6)*.22;o=vec4(vec3(1.,.88,.70)*g*k.x*f*smoothstep(1.,.6,r),0.);return;}
+ if(ty==6.){float f=smoothstep(-.12,.02,zs-vz);float g=exp(-r*r*26.)*1.2+exp(-r*7.)*.35+exp(-abs(q.y)*46.)*exp(-abs(q.x)*3.6)*.22;o=vec4(vec3(1.,.88,.70)*g*k.x*f*smoothstep(1.,.6,r),0.);return;}
  if(zs<vz)discard;
- if(ty<.5||ty==3.){float n=texture(uNz,q*.17+k.z*7.).r*.65+texture(uNz,q*.42+k.z*3.+k.w*.1).g*.35,a=smoothstep(1.,.15,r+(n-.5)*1.1)*k.x*smoothstep(0.,1.,(zs-vz)*1.1)*smoothstep(.35,2.4,vz);vec3 c=ty<.5?vec3(.62,.50,.385):vec3(.62,.62,.62);o=vec4(c*L*a,a);return;}
+ if(ty<.5||ty==3.||ty==7.||ty==8.){float n=texture(uNz,q*.17+k.z*7.).r*.65+texture(uNz,q*.42+k.z*3.+k.w*.1).g*.35,a=smoothstep(1.,.15,r+(n-.5)*1.1)*k.x*smoothstep(0.,1.,(zs-vz)*1.1)*smoothstep(.35,2.4,vz);vec3 c=ty<.5?vec3(.62,.50,.385):ty<7.5?vec3(.62):vec3(.045,.043,.042);o=vec4(c*L*a,a);return;}
+ /* осколок стекла: треугольник, вспыхивает, когда поворачивается к свету */
+ if(ty==9.){if(max(-q.y*.9,abs(q.x)*.9+q.y*.5)>.5)discard;float g=pow(abs(sin(k.w*41.+k.z*61.)),7.);o=vec4(L*(.2+5.*g)*k.x,.18*k.x);return;}
  if(ty==4.){float a=smoothstep(1.,.2,r)*k.x;o=vec4(vec3(9.,3.6,.9)*a,0.);return;}
  /* вода: каждый лоскут — россыпь капель */
  if(ty==2.){float a=smoothstep(.02,.20,texture(uNz,q*.15+k.z*9.).a-.47-.32*r*r)*k.x;o=vec4((vec3(.72,.74,.76)*L*1.7+.012)*a,a);return;}
  float n=texture(uNz,q*.12+k.z*9.).g;
- float a=smoothstep(.95,.70,r+(n-.5)*.9)*k.x;vec3 c=ty==1.?vec3(.19,.145,.105):vec3(.17,.19,.06);o=vec4(c*L*1.6*(.7+n*.6)*a,a);}`;
+ float a=smoothstep(.95,.70,r+(n-.5)*.9)*k.x;vec3 c=ty==1.?vec3(.19,.145,.105):ty<6.?vec3(.17,.19,.06):k.z<.4?vec3(.035,.038,.045):k.z<.75?vec3(.62):vec3(.55,.02,.02);o=vec4(c*L*1.6*(.7+n*.6)*a,a);}`;
   /* взвесь: точки живут в ящике вокруг камеры и считаются прямо в шейдере */
   const VS_MOTE =
     GL_LIGHT +
@@ -9106,6 +11345,103 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         splat(1 + ((rnd0() * 4) | 0), 0.8, 0);
       }
     } else FX.wetT = 0;
+    if (DM.on) fxWreck(dt);
+  }
+  /* ── Битая машина: пар из радиатора, дым мотора, искры, осколки, крошка краски ── */
+  const FXW = { a: [0, 0], nose: [0, 0.78, -1.62] };
+  /* россыпь из точки p: v — общий снос, s — разлёт, м/с */
+  function burst(ty, n, p, v, s, size, life, o) {
+    for (let i = 0; i < n; i++)
+      emit(
+        ty,
+        p[0] + rs(0.12),
+        p[1] + rs(0.08),
+        p[2] + rs(0.12),
+        v[0] + rs(s),
+        v[1] + rnd0() * s * 0.6,
+        v[2] + rs(s),
+        size * (0.5 + rnd0()),
+        0,
+        life * (0.6 + 0.7 * rnd0()),
+        1,
+        o,
+      );
+  }
+  function fxWreck(dt) {
+    const C = CAR,
+      v = hypot(C.v[0], C.v[2]),
+      L = RD.q > 0 ? 1 : 0.6,
+      A = FXW.a;
+    if (DM.mech) {
+      const p = M4.pt(RD.carM, ...vadd(FXW.nose, shiftAt(FXW.nose)));
+      A[0] += ((DM.leak && DM.cool > 0 ? 0.3 + min(0.6, DM.leak * 3) : 0) + (DM.dead ? 0 : smooth(104, 124, DM.temp))) * 20 * L * dt;
+      A[1] += (DM.dead ? 0.3 : smooth(0.55, 0.15, DM.eng) + 0.5 * smooth(126, 145, DM.temp)) * 15 * L * dt;
+      for (let i = 0; i < 2; i++)
+        while (A[i] > 1) {
+          A[i]--;
+          emit(
+            i ? FXT.SMOKE : FXT.STEAM,
+            p[0] + rs(0.45),
+            p[1] + rnd0() * 0.08,
+            p[2] + rs(0.45),
+            C.v[0] * 0.5 + rs(0.7),
+            0.8 + rnd0() * 1.2,
+            C.v[2] * 0.5 + rs(0.7),
+            0.1 + rnd0() * 0.14,
+            0.8 + rnd0() * 0.8,
+            0.9 + rnd0() * 1.1,
+            (i ? 0.34 : 0.2) * (0.6 + 0.6 * rnd0()),
+            { g: -0.15, dr: 1.5 },
+          );
+        }
+    }
+    /* железо скребёт по земле: повисший бампер, голая ступица, диск без шины */
+    if (v < 2) return;
+    const spark = (x, z, k) => {
+      if (rnd0() > dt * 50 * k * L) return;
+      const p = M4.pt(RD.carM, x, 0, z);
+      emit(
+        FXT.SPARK,
+        p[0],
+        groundH(p[0], p[2], GN) + 0.04,
+        p[2],
+        C.v[0] * 0.45 + rs(2.4),
+        0.8 + rnd0() * 2.6,
+        C.v[2] * 0.45 + rs(2.4),
+        0.005 + rnd0() * 0.006,
+        0,
+        0.35 + rnd0() * 0.45,
+        1,
+        { st: 0.02, g: 1, dr: 0.6 },
+      );
+    };
+    for (const k of ['fb', 'rb']) if (PART[k].st === 1 && PART[k].drag) spark(-PART[k].o[0], PART[k].c[2], PART[k].drag);
+    for (let i = 0; i < 4; i++) {
+      const W = C.W[i];
+      if (DM.w[i].lost) spark(W.x * 0.9, W.z, sat(v / 14) * 1.4);
+      else if (DM.w[i].rim && W.on) spark(W.x, W.z, sat(v / 18) * 0.7);
+    }
+  }
+  /* разовые россыпи по событиям удара */
+  function fxBreak(k, a, x, z, e) {
+    const v = vmul(CAR.v, 0.6);
+    if (k === 'crash' && a > 2.5) {
+      const p = M4.pt(RD.carM, x, 0.55, z);
+      burst(FXT.CHIP, min(16, a * 1.1), p, v, 5, 0.012, 1.1, { st: 0.004, g: 1, dr: 0.5 });
+      for (let i = 0; i < min(5, a * 0.35); i++)
+        emit(FXT.DUST, p[0] + rs(0.5), p[1] - 0.3, p[2] + rs(0.5), rs(2), 0.6 + rnd0(), rs(2), 0.3, 1.5, 1 + rnd0(), 0.2, { g: -0.1, dr: 1.6 });
+    } else if (k === 'glass')
+      for (let i = 0; i < (e ? 9 : 3); i++) {
+        /* боковое стекло сыплется по длине двери, заднее — по ширине кузова */
+        const q = e ? (e[0] ? [e[0], e[1] + rs(0.16), e[2] + rs(0.4)] : [rs(0.6), e[1] + rs(0.12), e[2]]) : [x + rs(0.1), 0.6, z];
+        burst(FXT.GLASS, e ? 5 : 3, M4.pt(RD.carM, ...q), v, e ? 2.6 : 3.4, 0.014, 1.3, { g: 1, dr: 0.4 });
+      }
+    else if (k === 'tyre') {
+      const p = M4.pt(RD.carM, x, 0.15, z);
+      if (e) burst(FXT.CLOD, 16, p, v, 5, 0.035, 1.2, { st: 0.01, g: 1, dr: 0.3 });
+      for (let i = 0; i < 5; i++)
+        emit(FXT.DUST, p[0], p[1], p[2], v[0] + rs(3), 0.8 + rnd0(), v[2] + rs(3), 0.2, 1.6, 0.9 + rnd0(), 0.24, { g: -0.1, dr: 1.6 });
+    }
   }
   function fxStep(dt) {
     const P = FX.P;
@@ -9144,7 +11480,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       const t = P[k + 8] / P[k + 9],
         o = n * 12,
         ty = P[k + 11],
-        f = ty === 1 || ty === 5 || ty === 4 ? (t < 0.8 ? 1 : (1 - t) * 5) : min(1, t * 7) * (1 - t) * (1 - t);
+        f = ty === 1 || ty === 5 || ty === 4 || ty > 8 ? (t < 0.8 ? 1 : (1 - t) * 5) : min(1, t * 7) * (1 - t) * (1 - t);
       D[o] = P[k];
       D[o + 1] = P[k + 1];
       D[o + 2] = P[k + 2];
@@ -9163,19 +11499,21 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (CARS.view !== 1 && RD.lampOn > 0.05) {
       const m = RD.carM,
         f = M4.dir(m, 0, 0, -1);
-      for (const [x, y, z, s] of [
-        [-0.66, 0.628, -1.86, 1],
-        [0.66, 0.628, -1.86, 1],
-        [-0.545, 0.607, -1.97, 1],
-        [0.545, 0.607, -1.97, 1],
+      for (const [x, y, z, s, i] of [
+        [-0.66, 0.628, -1.86, 1, 0],
+        [0.66, 0.628, -1.86, 1, 3],
+        [-0.545, 0.607, -1.97, 1, 1],
+        [0.545, 0.607, -1.97, 1, 2],
       ]) {
-        const p = M4.pt(m, x, y, z),
+        if (!DM.lamp[i]) continue;
+        const e = DM.on ? shiftAt(LAMPS[i]) : [0, 0, 0],
+          p = M4.pt(m, x + e[0], y + e[1], z + e[2]),
           d = vsub(CAM.p, p),
           l = vlen(d),
           c = vdot(d, f) / l;
         if (c < 0.02) continue;
         const o = n * 12,
-          a = (pow(c, 3) * 0.22 + pow(c, 40) * 2.2) * RD.lampOn * s;
+          a = (pow(c, 3) * 0.22 + pow(c, 40) * 2.2) * s;
         D[o] = p[0];
         D[o + 1] = p[1];
         D[o + 2] = p[2];
@@ -9237,22 +11575,81 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   };
   /* Камера, повёрнутая игроком: yaw и pitch — насколько она отошла от обычного места, zoom — во сколько раз дальше,
      vy и vp — разгон после броска пальцем, n — сколько пальцев держит, idle — сколько секунд машина едет с отпущенной камерой,
-     w — насколько камера смотрит уже не на дорогу, а на саму машину, see — насколько тают ветки перед ней, up — подъём над валунами */
-  const LOOK = { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, n: 0, idle: 0, w: 0, see: 0, up: 0 };
+     w — насколько камера смотрит уже не на дорогу, а на саму машину, see — насколько тают ветки перед ней, up — подъём над валунами,
+     side — с какой стороны она сама показывает аварию, tour — насколько она этим занята */
+  const LOOK = { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, n: 0, idle: 0, w: 0, see: 0, up: 0, side: null, tour: 0 };
+  /* ── Осмотр: разбитая машина стоит — камера обходит её и показывает, куда пришёлся удар ── */
+  const CROWN = [2.4, 2.4, 0, 1.2, 0, 0, 0, 0, 1.3, 0.8, 0.9, 0.7]; /* радиус веток на высоте камеры, по породам */
+  /* поворот от места сзади, с которого удар виден лучше всего. Деревья перед камерой тают, но дерево у вмятины объясняет аварию,
+     поэтому свободная сторона лучше. hy — курс машины, D — до камеры */
+  function bestSide(hy, D) {
+    const o = RD.carP,
+      [f, b, l, r] = DM.zone,
+      T = [];
+    for (const c of new Set([-8, 8].flatMap(x => [-8, 8].map(z => cellAt(o[0] + x, o[2] + z)))))
+      for (let k = 0; k < c.tr.length; k += 8) {
+        const t = c.tr[k + 6],
+          x = c.tr[k] - o[0],
+          z = c.tr[k + 2] - o[2],
+          R = max((CROWN[t] || 0) * c.tr[k + 3], TYPES[t].col ? 0.55 : 0);
+        if (R && hypot(x, z) < D + 4) T.push([x, z, R]);
+      }
+    /* насколько заслонена каждая сторона */
+    const n = 48,
+      ang = i => (i / n) * TAU - PI,
+      hid = Array.from({ length: n }, (_, i) => {
+        const x = -sin(hy + ang(i)),
+          z = cos(hy + ang(i));
+        return T.reduce((s, t) => {
+          const k = clamp(t[0] * x + t[1] * z, 1.6, D + 0.4);
+          return min(1.2, s + sat(1.15 - hypot(t[0] - x * k, t[1] - z * k) / t[2]));
+        }, 0);
+      });
+    let A = 0,
+      S = -1e9;
+    for (let i = 0; i < n; i++) {
+      const a = ang(i);
+      /* k = 1 — удар прямо перед камерой; смятый нос немного виден и сбоку, а чуть наискось вмятина рельефнее */
+      const see = k => max(0, 0.3 + 0.8 * k);
+      let s = f * see(-cos(a)) + b * see(cos(a)) + l * see(sin(a)) + r * see(-sin(a)) + 0.15 * abs(sin(2 * a)) - 0.04 * abs(a);
+      /* камера покачивается, поэтому свободно должно быть и по соседству */
+      for (let d = -2; d < 3; d++) s -= (0.12 - 0.024 * abs(d)) * hid[(i + d + n) % n];
+      if (s > S) {
+        S = s;
+        A = a;
+      }
+    }
+    return A;
+  }
+  /* один шаг осмотра: стоим разбитые — камера идёт к вмятине и покачивается. Палец забирает камеру себе, педаль возвращает её за корму */
+  function tourStep(dt, cab) {
+    const L = LOOK;
+    if (L.n) HURT.look = 0;
+    const show = !cab && HURT.look > 1.2 && VIEW.shake === 1 && (L.side !== null || L.w < 0.01);
+    if (show) {
+      L.side ??= bestSide(atan2(-CAR.R[6], CAR.R[8]), 5.9);
+      L.yaw += clamp(wrapPi(L.side + 0.28 * sin(VIEW.t * 0.4) - L.yaw) * 1.6, -1.1, 1.1) * dt;
+      L.pitch = damp(L.pitch, -0.12, 1.6, dt);
+      L.idle = 3;
+    } else if (L.n || L.w < 0.01) L.side = null;
+    L.tour = damp(L.tour, show ? 1 : 0, 2.5, dt);
+    return show;
+  }
   function lookStep(dt) {
     const L = LOOK,
       cab = VIEW.mode === 1;
     if (!cab) L.yaw = wrapPi(L.yaw);
-    if (VIEW.init) Object.assign(L, { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, idle: 0, up: 0 });
+    if (VIEW.init) Object.assign(L, { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, idle: 0, up: 0, side: null, tour: 0 });
+    const show = tourStep(dt, cab);
     if (L.n) L.idle = 0;
-    else {
+    else if (!show) {
       L.yaw += L.vy * dt;
       L.pitch += L.vp * dt;
       const k = exp(-3.8 * dt);
       L.vy *= k;
       L.vp *= k;
       /* на ходу через пару секунд камера сама уходит на место; на стоянке и задним ходом остаётся, где её оставили */
-      L.idle = CAR.kmh > 6 && CAR.gear > 0 ? L.idle + dt : 0;
+      L.idle = L.side !== null || (CAR.kmh > 6 && CAR.gear > 0) ? L.idle + dt : 0;
       const b = 1 - exp(-3.2 * smooth(1.6, 2.6, L.idle) * dt);
       L.yaw -= L.yaw * b;
       L.pitch -= L.pitch * b;
@@ -9350,7 +11747,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         k = V.shake,
         ch = cos(el),
         sh = sin(el),
-        d = max(hypot(V.dist, 1.17) * L.z, lookMin(fx * R[0] + fz * R[2], sh, fx * R[6] + fz * R[8]) + 0.35),
+        d = max(hypot(V.dist, 1.17) * L.z * (1 + (asp < 1 ? 0.5 : 0.08) * L.tour), lookMin(fx * R[0] + fz * R[2], sh, fx * R[6] + fz * R[8]) + 0.35),
         x = o[0] - fx * ch * d,
         z = o[2] - fz * ch * d;
       L.pitch = el - e0;
@@ -9383,7 +11780,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       ];
       const tx = o[0] + fx * 7.5 * (1 - w),
         tz = o[2] + fz * 7.5 * (1 - w);
-      CAM.f = vnorm([tx - CAM.p[0], V.y + 0.78 - 0.13 * w - CAM.p[1], tz - CAM.p[2]]);
+      /* на осмотре машина в кадре ниже середины: там висит кнопка ремонта */
+      CAM.f = vnorm([tx - CAM.p[0], V.y + 0.78 - 0.13 * w + L.tour - CAM.p[1], tz - CAM.p[2]]);
       V.roll = damp(V.roll, clamp(-C.yaw * sp * 0.0011, -0.03, 0.03) * (1 - w), 4, dt);
       const r = vnorm(vcross(CAM.f, [0, 1, 0]));
       CAM.u = vnorm([r[0] * V.roll, 1, r[2] * V.roll]);
@@ -9413,6 +11811,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       CAM.near = 0.12;
     }
     RD.exp = damp(RD.exp, V.mode === 0 ? 1.85 : 1.25, V.init ? 99 : 6, max(dt, 0.016));
+    /* разбитую машину с погасшими фарами видно и в темноте */
+    CARS.fill = damp(CARS.fill, !DM.on || V.mode === 1 ? 0.1 : V.mode ? 0.35 : lerp(0.1, 0.5, LOOK.w), 3, dt);
     /* скорость камеры нужна частицам для смаза */
     if (!V.init && dt > 0) FX.vel = vmul(vsub(CAM.p, pp), 1 / max(dt, 0.004));
     else FX.vel = [0, 0, 0];
@@ -9423,14 +11823,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function lightsUpdate(dt, brake) {
     CARS.tail = damp(CARS.tail, brake > 0.04 ? 1 : 0.32, 18, dt);
     CARS.rev = damp(CARS.rev, CAR.gear < 0 ? 1 : 0, 16, dt);
+    RD.lampOn = damp(RD.lampOn, DM.light, 30, dt);
     const m = RD.carM,
-      t = M4.pt(m, 0, 0.74, 1.86);
+      t = M4.pt(m, 0, 0.74, 1.86),
+      tl = (DM.tail[0] + DM.tail[1]) / 2;
     RD.ptP[0] = t[0];
     RD.ptP[1] = t[1];
     RD.ptP[2] = t[2];
     RD.back = M4.dir(m, 0, 0, 1);
-    const k = 1.35 * CARS.tail,
-      w = 7 * CARS.rev;
+    const k = 1.35 * CARS.tail * tl,
+      w = 7 * CARS.rev * tl;
     RD.ptC[0] = k + w;
     RD.ptC[1] = k * 0.045 + w * 0.93;
     RD.ptC[2] = k * 0.02 + w * 0.8;
@@ -9461,10 +11863,11 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   const TOUCH = MOBILE || matchMedia('(any-pointer:coarse)').matches,
     IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   const SET = Object.assign(
-    { steer: TOUCH ? 'tilt' : 'keys', sens: 1, assist: TOUCH ? 2 : 1, q: -1, vol: 0.8, voice: 1, vib: 1, view: 1, gas: 'slide', inv: 0 },
+    { steer: TOUCH ? 'tilt' : 'keys', sens: 1, assist: TOUCH ? 2 : 1, q: -1, vol: 0.8, voice: 1, vib: 1, view: 1, gas: 'slide', inv: 0, dmg: 2 },
     store.get('set', {}),
   );
   const saveSet = () => store.set('set', SET);
+  DM.lv = SET.dmg;
   const IN = { steer: 0, gas: 0, brake: 0, hand: 0, revHold: 0 };
   const vibrate = p => {
     if (SET.vib && TOUCH && navigator.vibrate)
@@ -9839,10 +12242,11 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       g = max(g, c.buttons[7]?.value || 0);
       b = max(b, c.buttons[6]?.value || 0);
       h = max(h, c.buttons[0]?.pressed || c.buttons[5]?.pressed ? 1 : 0);
-      const now = [c.buttons[3]?.pressed, c.buttons[9]?.pressed, c.buttons[1]?.pressed];
+      const now = [c.buttons[3]?.pressed, c.buttons[9]?.pressed, c.buttons[1]?.pressed, c.buttons[2]?.pressed];
       if (now[0] && !GP.b[0]) toggleView();
       if (now[1] && !GP.b[1]) onKey('Escape');
       if (now[2] && !GP.b[2]) onKey('KeyR');
+      if (now[3] && !GP.b[3]) onKey('KeyF');
       GP.b = now;
       break;
     }
@@ -12232,6 +14636,54 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         });
         yield;
         Q.scrapeB = loop(6.1, o => rain(o, snaps.concat(steel), 440, () => r() * 6.1, { q: [0.45, 1], pw: 2.2, ring: true, w: 1.3, sr }));
+        yield;
+        /* поломки: окно высыпается крошкой, оторванная панель гремит, шина лопается и выдыхает, бьёт пар, спущенная шина шлёпает */
+        S.pane = many(3, () => {
+          const o = pair(1.5);
+          for (const y of o) put(y, 0, 'glass', { q: R(0.76, 0.9), g: 1.2 });
+          rain(o, shards, 90, () => 0.008 + late(0.2), { q: [0.55, 1.15], pw: 1.7, g: 0.5, fade: 0.55, w: 0.95 });
+          rain(o, chips, 46, () => late(0.12), { q: [1.1, 1.9], pw: 1.8, g: 0.8, w: 0.9 });
+          return fin(o, 0.24, 0.3);
+        });
+        S.panel = many(4, (i, u) => {
+          const o = pair(0.8),
+            d = N(0.8);
+          modal(d, 0, sheet(34, 70, 3600, 0.016, lerp(0.0005, 0.0002, u), 0.3, 1.7), 0.0012);
+          put(d, 0, 'clank', { q: R(0.68, 1), g: 0.8, len: 0.4, lp: 4200, fo: 0.25 });
+          for (const y of o) y.set(d);
+          rain(o, snaps.concat(arch), 10, () => late(0.09), { q: [0.6, 1.1], pw: 1.6, g: 0.7 });
+          bounce(o, R(0.09, 0.16), any(guard), R(0.07, 0.12), 0.5, R(0.6, 0.9));
+          return fin(o, 0.28, 0.2);
+        });
+        yield;
+        S.burst = many(2, () => {
+          const d = white(SR * 0.7, r),
+            o = N(0.7);
+          for (let i = 0; i < d.length; i++) {
+            const t = i / SR;
+            d[i] *= 1.5 * exp(-t * 44) + 0.16 * sat(t / 0.03) * exp(-t * 7);
+          }
+          filt(d, bq('lp', 5200));
+          modal(o, 0, shell(1.2), 0.004);
+          put(o, 0, 'thud', { q: R(0.8, 1), g: 2, len: 0.16 });
+          for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i] * 0.8 + d[i] * 2);
+          return fin(o, 0.34, 0.2);
+        });
+        S.vent = many(2, () => {
+          const o = [white(SR * 1.7, r), white(SR * 1.7, r)];
+          for (const y of o) {
+            filt(y, bq('hp', R(2600, 3400)));
+            for (let i = 0; i < y.length; i++) y[i] *= sat(i / 2600) * exp((-i / SR) * 2.4);
+          }
+          return fin(o, 0.12, 0.4);
+        });
+        S.flat = many(3, () => {
+          const d = N(0.2);
+          put(d, 0, 'thud2', { q: R(1.1, 1.4), g: 1.6, len: 0.18, lp: 850, fo: 0.1 });
+          for (let k = 4; k; k--) put(d, R(0, 0.03), any(chips), { q: R(0.7, 1.1), g: R(0.2, 0.6), lp: 2400 });
+          return fin(d, 0.24, 0.05);
+        });
+        Q.steam = stereo(white(SR * 2.3, r), white(SR * 2.3, r));
         steel = arch = guard = bits = snaps = chips = shards = pad = null;
       },
       wire(n) {
@@ -12247,7 +14699,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       },
       tick(p, set) {
         this.stones(p);
-        const k = (this.sc = damp(this.sc, p.C.scrape, p.C.scrape > this.sc ? 40 : 11, p.dt)),
+        const rub = DM.on ? max(p.C.scrape, drag(p)) : p.C.scrape,
+          k = (this.sc = damp(this.sc, rub, rub > this.sc ? 40 : 11, p.dt)),
           x = k * sat(p.v / 5),
           z = sat(p.v / 26);
         set(this.mix.gain, p.inside ? 1 : 0, 0.05);
@@ -12342,8 +14795,50 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         /* на большой скорости мнётся в два приёма */
         if (a > 12) L('crush', smooth(10, 24, a) * 0.6, { rate: 0.85, at: 0.1 + 0.05 * rnd0(), lp: 7000 });
         if (rnd0() < 0.75) L('crack', smooth(2.5, 10, a) * 0.6, { bus: 'ext', at: 0.004 + rnd0() * 0.03 });
-        if (rnd0() < 0.8) L('lamp', smooth(8, 17, a) * 0.5, { bus: 'ext', at: 0.012 + rnd0() * 0.03 });
+        if (!DM.lv && rnd0() < 0.8) L('lamp', smooth(8, 17, a) * 0.5, { bus: 'ext', at: 0.012 + rnd0() * 0.03 });
         L('debris', smooth(3, 13, a), { bus: 'ext', at: 0.05, rate: 1 });
+      },
+    });
+    /* повисший бампер и голый диск скребут по дороге */
+    const drag = ({ v, W }) => {
+      let k = 0;
+      for (const b of ['fb', 'rb']) if (PART[b].st === 1) k = max(k, (PART[b].drag || 0) * 0.55);
+      for (const w of W) if (w.on && DM.w[w.i].rim) k = max(k, 0.6 * sat(v / 16));
+      return k;
+    };
+    /* ── Битая машина: окна, панели, шины, пар, перебои мотора ── */
+    SND.push({
+      *prep() {},
+      wire(n) {
+        this.st = n.loop(AU.loops.steam, n.fl('highpass', 3500, 0.5, n.grp('wreck')));
+        this.f = this.mis = 0;
+      },
+      tick(p, set) {
+        const steam = DM.mech ? (DM.leak && DM.cool > 0 ? 0.03 : 0) + 0.06 * smooth(106, 125, DM.temp) : 0;
+        set(this.st.v.gain, steam * (p.inside ? 0.5 : 1), 0.2);
+        let f = 0;
+        if (DM.on)
+          for (const w of p.W) {
+            const d = DM.w[w.i];
+            if (w.on && !d.lost && !d.rim && d.air < 0.4) f = max(f, 1 - d.air);
+          }
+        if (f && p.v > 1.5) {
+          /* шлепок на каждый оборот, но не чаще двенадцати в секунду */
+          this.f += min(12, p.v / (TAU * WR)) * p.dt;
+          if (this.f > 1) {
+            this.f %= 1;
+            hit('thump', 'flat', { v: 0.42 * f * sat(p.v / 9), rate: 1.05, bus: p.inside ? 'str' : 'ext', vary: 0.12 });
+          }
+        }
+        if (DM.mis > 0 && !this.mis) hit('pops', rnd0() < 0.5 ? 'pop' : 'crk', { v: 0.3 + rnd0() * 0.4, rate: 0.85, lp: 6000, vary: 0.12 });
+        this.mis = DM.mis > 0;
+      },
+      on(k, a, pan, p) {
+        const L = (key, v, o) => hit('crash', key, { v, pan: pan * 0.75, bus: p.inside ? 'str' : 'ext', vary: 0.08, ...o });
+        if (k === 'glass') L(a > 0.7 ? 'pane' : 'lamp', 0.2 + 0.45 * sat(a), { bus: p.inside ? 'cab' : 'ext', rate: 1.1 - 0.12 * a });
+        else if (k === 'clank') L('panel', 0.14 + 0.3 * min(1.5, a), { rate: 1.12 - 0.12 * a, lp: 3000 + 6000 * sat(a) });
+        else if (k === 'tyre') L('burst', a, { rate: 1.3 - 0.35 * a, vary: 0.04 });
+        else if (k === 'hiss') L('vent', 0.5 * a, { bus: p.inside ? 'cab' : 'ext' });
       },
     });
   }
@@ -12727,13 +15222,14 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const rpm = clamp(C.rpm, 900, 7800),
       ld = C.hold ? C.thr * 0.6 : sat(C.load * 0.9 + (C.shiftT > 0 ? -0.6 : 0) + 0.12);
     AU.ld = damp(AU.ld ?? 0, ld, 16, dt);
-    const l2 = Math.log2(rpm);
+    const l2 = Math.log2(rpm),
+      alive = DM.dead ? sat((C.rpm - 200) / 900) : 1;
     for (const s of AU.L) {
       const d = abs(l2 - Math.log2(s.rpm)),
         w = max(0, 1 - d / 0.85),
         k = s.load ? sqrt(AU.ld) : sqrt(1 - AU.ld) * 0.72;
       set(s.s.playbackRate, rpm / s.rpm, 0.025);
-      set(s.v.gain, w * w * (3 - 2 * w) * k * (C.cut > 0 ? 0.35 : 1), 0.02);
+      set(s.v.gain, w * w * (3 - 2 * w) * k * (C.cut > 0 || DM.mis > 0 ? 0.35 : 1) * alive, 0.02);
     }
     set(AU.engB.frequency, inside ? 1500 + 1500 * AU.ld : 3600 + 3600 * AU.ld, 0.05);
     set(AU.engP.gain, inside ? 7 : 2.5, 0.1);
@@ -12762,7 +15258,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       inside,
       back,
       rpm,
-      thr: C.thr,
+      thr: DM.dead ? 0 : C.thr,
       boost: C.boost,
       load: AU.ld,
       gr: W.reduce((a, w) => a + (w.on ? 0.25 : 0), 0) /* сколько колёс на земле, 0…1 */,
@@ -12794,7 +15290,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   };
   /* события физики → звук, вибрация, искры */
   function playEvents() {
-    for (const [k, a, b, d] of EV) {
+    for (const [k, a, b, d, e] of EV) {
+      if (DM.lv && k !== 'crash') fxBreak(k, a, b, d, e);
       const now = performance.now(),
         l = AU.last[k] || [0, 0];
       /* частые повторы пропускаем, но удар заметно сильнее прошлого проходит всегда */
@@ -12810,6 +15307,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       else if (k === 'thud') vibrate(18);
       else if (k === 'crash') {
         vibrate(a > 6 ? [40, 30, 60] : 25);
+        if (DM.lv) fxBreak(k, a, b, d);
         const p = M4.pt(RD.carM, b, 0.5, d);
         for (let i = 0; i < min(16, a * 1.6); i++)
           emit(rnd0() < 0.45 ? FXT.SPARK : FXT.GRASS, p[0], p[1], p[2], rs(5), 1 + rnd0() * 3, rs(5), 0.006 + rnd0() * 0.008, 0, 0.5 + rnd0() * 0.5, 1, {
@@ -12818,6 +15316,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
             dr: 0.6,
           });
       } else if (k === 'sign') vibrate(20);
+      else if (k === 'tyre') {
+        vibrate([30, 20, 30]);
+        VIEW.sh = max(VIEW.sh, 0.3);
+      }
     }
     EV.length = 0;
   }
@@ -13040,7 +15542,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       ? steerMode() === 'tilt'
         ? 'Наклоняйте телефон, как руль. Справа газ, слева тормоз и ручник: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.'
         : 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту вращает камеру.'
-      : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, Esc — пауза. Мышь вращает камеру, колесо приближает. Геймпад работает сразу.';
+      : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, F — ремонт, Esc — пауза. Мышь вращает камеру, колесо приближает. Геймпад работает сразу.';
   }
   function onTilt() {
     syncUi();
@@ -13096,9 +15598,59 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     syncUi();
     beginRace(demo);
   }
+  /* ── Повреждения на экране: схема машины, журнал поломок, ремонт ── */
+  const HURT = { t: 0, key: '', fix: 0, look: 0 };
+  /* дальше не уехать: мотор встал или не хватает двух колёс */
+  const wrecked = () => DM.dead > 0 || DM.w.reduce((a, w) => a + w.lost, 0) > 1;
+  const heat = v => `hsl(${lerp(48, 3, sat(v)).toFixed(0)} 90% ${lerp(58, 50, sat(v)).toFixed(0)}%)`;
+  /* самое важное — на приборку; «!» — красным */
+  const alarm = () =>
+    !DM.mech
+      ? ''
+      : DM.dead
+        ? '!МОТОР'
+        : DM.temp > 108
+          ? '!ПЕРЕГРЕВ'
+          : DM.w.some(w => w.lost)
+            ? '!КОЛЕСО'
+            : DM.w.some(w => w.air < 0.6)
+              ? '!ШИНА'
+              : '';
+  function damageHud(dt) {
+    while (DM.say.length) {
+      const e = document.createElement('li');
+      e.textContent = DM.say.shift();
+      $('dlog').append(e);
+      setTimeout(() => e.remove(), 5200);
+      if ($('dlog').children.length > 5) $('dlog').firstChild.remove();
+    }
+    if ((HURT.t -= dt) > 0) return;
+    HURT.t = 0.2;
+    /* цвет узла: чуть светится, пока цел, дальше от жёлтого к красному */
+    const c = v => (v < 0.05 ? '' : heat(v)),
+      hot = DM.mech && (DM.leak || DM.temp > 104) && !DM.dead,
+      Z = [
+        ...DM.zone.map(c),
+        ...DM.w.map(w =>
+          w.lost ? 'none' : c(max(w.air < 1 ? 0.35 + 0.65 * (1 - w.air) : 0, abs(w.toe) * 5, abs(w.cam) * 3, hypot(w.dx, w.dz) * 5)),
+        ),
+        c(max(1 - DM.eng, 1 - DM.tur, DM.leak ? 0.5 : 0, smooth(100, 125, DM.temp))),
+      ],
+      key = [DM.on, DM.pct, hot ? Math.round(DM.temp) : '', ...Z].join();
+    if (key === HURT.key) return;
+    HURT.key = key;
+    $('dmg').classList.toggle('on', !!DM.on);
+    [...$('dcar').children].forEach((e, i) => {
+      e.style.fill = Z[i];
+      e.classList.toggle('lost', Z[i] === 'none');
+    });
+    $('dpct').textContent = DM.pct + ' %';
+    $('dtmp').textContent = hot ? Math.round(DM.temp) + '°' : '';
+  }
   function beginRace(demo = false) {
     const G = GAME;
     restoreProps();
+    healCar();
     carReset(TR.start);
     CAR.hold = true;
     Object.assign(G, {
@@ -13136,6 +15688,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('delta').textContent = $('pen').textContent = '';
     $('note').classList.remove('on');
     $('breset').classList.remove('on');
+    $('bfix').classList.remove('on');
+    $('dlog').textContent = '';
+    HURT.t = HURT.fix = HURT.look = 0;
     $('count').textContent = '';
     TILT.cal.length = 0;
     setState('count');
@@ -13144,6 +15699,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     else if (steerMode() === 'tilt') flash('Держите телефон ровно: это положение станет нулём руля', 3700);
   }
   function toMenu() {
+    healCar();
     carReset(TR.start);
     restoreProps();
     CAR.hold = true;
@@ -13168,20 +15724,35 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       speechSynthesis?.cancel();
     } catch {}
   }
-  function rescue(auto) {
+  function rescue() {
+    /* разбитой машине дорога не поможет: её сразу чинят. В показе трассы ремонт ничего не стоит */
+    if (GAME.demo) healCar();
+    if (wrecked()) repair();
+    else putBack(5, 'Возврат на трассу, +5 секунд');
+  }
+  function repair() {
+    const n = DM.cost;
+    healCar(1);
+    putBack(n, `Машина починена, +${n} с`);
+    for (let i = 0; i < 3; i++)
+      hit('shift', i < 2 ? 'up' : 'sel', { v: 0.6, rate: 1.25 - i * 0.15, at: i * 0.15, bus: CARS.view === 1 ? 'cab' : 'ext' });
+  }
+  function putBack(n, t) {
     const G = GAME,
       s = clamp(CAR.s - 3, TR.start + 2, TR.finish - 5);
     carReset(s, 0, 0);
-    G.pen += 5;
-    G.t += 5;
+    G.pen += n;
+    G.t += n;
     G.stuck = G.off = 0;
     CARS.mud = min(1, CARS.mud + 0.04);
     carToRender(0.016);
     camSnap();
     RD.fade = 0;
     G.i = NOTES.findIndex(n => n.e > s);
-    flash('Возврат на трассу, +5 секунд');
+    flash(t);
+    HURT.fix = HURT.look = 0;
     $('breset').classList.remove('on');
+    $('bfix').classList.remove('on');
   }
   function onKey(c) {
     const s = GAME.state;
@@ -13200,6 +15771,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       if (s === 'race' || s === 'count') toggleView();
     } else if (c === 'KeyR') {
       if (s === 'race' && !GAME.demo) rescue();
+    } else if (c === 'KeyF') {
+      if ($('bfix').classList.contains('on')) repair();
     } else if ((c === 'Enter' || c === 'NumpadEnter') && s === 'menu' && document.activeElement?.tagName !== 'BUTTON') pressStart(false);
   }
 
@@ -13357,8 +15930,14 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const far = C.near.ad > TR.hw[C.near.i] + 7;
     G.off = far ? G.off + dt : 0;
     const need = G.stuck > 1.6 || G.off > 1.2 || C.flip > 0.8;
-    $('breset').classList.toggle('on', need && !G.demo);
-    if (C.flip > 2.6 || G.off > 9 || C.near.ad > 48 || (G.demo && need)) rescue(true);
+    const dead = wrecked();
+    $('breset').classList.toggle('on', need && !dead && !G.demo);
+    /* битую машину чинят, когда она стоит. Сколько это займёт, зависит от поломок */
+    HURT.fix = !G.demo && (dead || (DM.pct > 3 && (need || C.kmh < 3))) ? HURT.fix + dt : 0;
+    $('bfix').classList.toggle('on', HURT.fix > 0.5);
+    HURT.look = HURT.fix > 0.5 && I.gas + I.brake < 0.1 ? HURT.look + dt : 0;
+    if (HURT.fix && HURT.cost !== DM.cost) $('bfix').lastElementChild.textContent = `Ремонт, +${(HURT.cost = DM.cost)} с`;
+    if (C.flip > 2.6 || G.off > 9 || C.near.ad > 48 || (G.demo && need)) rescue();
     const p = C.R,
       h = -(p[6] * sin(TR.psi[C.near.i]) - p[8] * cos(TR.psi[C.near.i]));
     G.wrong = h < -0.5 && C.vx > 3 ? G.wrong + dt : 0;
@@ -13404,7 +15983,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
         ? old
           ? 'Новый рекорд, быстрее на ' + (old.t - t).toFixed(2) + ' с.'
           : 'Первый результат записан.'
-        : 'Отставание от рекорда ' + (t - BEST.t).toFixed(2) + ' с.') + (G.pen ? ' Штраф ' + G.pen + ' с.' : '');
+        : 'Отставание от рекорда ' + (t - BEST.t).toFixed(2) + ' с.') +
+      (G.pen ? ' Штраф ' + G.pen + ' с.' : '') +
+      (!DM.lv ? '' : DM.on ? ` Повреждения: ${DM.pct} %.` : ' Машина без царапин.');
     $('ftable').innerHTML = L.map(
       (x, i) => `<li${x.me ? ' class="me"' : ''}><span>${i + 1}</span><span>${x.n}</span><span>${fmt(x.t, 1)}</span></li>`,
     ).join('');
@@ -13414,6 +15995,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const G = GAME,
       C = CAR;
     $('time').textContent = fmt(G.t);
+    damageHud(dt);
     if (G.pen) $('pen').textContent = 'штраф ' + G.pen + ' с';
     $('prog').firstChild.style.transform = `scaleX(${sat((C.s - TR.start) / (TR.finish - TR.start)).toFixed(4)})`;
     $('tilt').firstChild.style.transform = `translateX(${((I.steer * $('tilt').clientWidth) / 2).toFixed(1)}px)`;
@@ -13456,7 +16038,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       C.sel || (C.hold && (G.state !== 'count' || G.cd > 1.5)) ? 'N' : C.gear < 0 ? 'R' : C.gear + '',
       Math.round(C.kmh),
       G.state === 'race' ? sgn(G.delta).replace('−', '-') : '+0.0',
-      C.rpm > 6900 ? 'ПЕРЕД.' : '',
+      alarm() || (C.rpm > 6900 ? 'ПЕРЕД.' : ''),
     );
   };
 
@@ -14046,7 +16628,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     };
     tap('bview', toggleView);
     tap('bpause', pauseGame);
-    tap('breset', () => rescue());
+    tap('breset', rescue);
+    tap('bfix', repair);
     $('calib').onclick = () => {
       if (tiltLive()) {
         calibrate();
@@ -14096,6 +16679,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
           });
         }
         if (k === 'assist') ASSIST.level = SET.assist;
+        if (k === 'dmg') {
+          DM.lv = SET.dmg;
+          healCar();
+        }
         syncOpts();
         syncUi();
       });
@@ -14335,7 +16922,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     HOOK.opaque = [drawCar, drawCockpit];
     HOOK.late = [drawCarGlass];
     HOOK.glass = [drawGlass];
-    HOOK.pre = [glassUpdate];
+    HOOK.pre = [glassUpdate, () => DM.stale && (DM.on || JUNK.length) && fillField()];
     HOOK.blend = [drawFx];
     ASSIST.level = SET.assist;
     routeMap($('mmap'), 280, 170, 1);
@@ -14344,8 +16931,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) VIEW.shake = 0.3;
     resize(true);
     bindUi();
-    /* пробные кадры из кабины и сзади: драйвер дособирает программы до старта, а не в первом повороте */
+    /* пробные кадры из кабины и сзади, на целой машине и на битой: драйвер дособирает программы до старта, а не в первом повороте */
     carReset(TR.start);
+    healCar();
     carToRender(0.016);
     for (const m of [1, 0]) {
       VIEW.mode = m;
@@ -14354,7 +16942,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       lightsUpdate(0.016, 0);
       dash();
       renderFrame(0.016);
+      DM.on = DM.stale = 1;
       renderFrame(0.016);
+      DM.on = 0;
       await rest();
     }
     toMenu();
@@ -14457,6 +17047,24 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     engineLoop,
     REFT,
     setUp,
+    DM,
+    NB,
+    SK,
+    PART,
+    JUNK,
+    CRK,
+    FLD,
+    healCar,
+    assess,
+    crackTo,
+    smash,
+    drop,
+    puncture,
+    loseWheel,
+    dent,
+    fillField,
+    bestSide,
+    NEARBY,
   };
   if (/^#test/.test(location.hash)) window.__g = TEST;
   if (location.hash !== '#test') boot();
