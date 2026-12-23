@@ -4204,7 +4204,13 @@ void main(){vec2 x=v;vec3 c;float h=0.;
       B = BASE;
     if (abs(E.h - B.h) < 0.0004) return;
     B.h = E.h;
-    const S = (E.sun = skyDir(E.h, 12 * DEG));
+    /* Летом на севере солнце встаёт на северо-северо-востоке. Утром оно сдвинуто к северу и дальше обычного:
+       на большей части трассы рассвет светит спереди сбоку, между стволами, а не в затылок */
+    const S = (E.sun = skyDir(E.h, 12 * DEG)),
+      w = -38 * DEG * smooth(0.5, 4, E.h) * smooth(11, 5, E.h),
+      x = S[0];
+    S[0] = x * cos(w) - S[2] * sin(w);
+    S[2] = x * sin(w) + S[2] * cos(w);
     E.moon = skyDir(E.h + 9.2, 9 * DEG);
     E.el = B.el = Math.asin(S[1]) / DEG;
     skyRow(B.el, E.h < 12 ? 1 : 0);
@@ -4309,7 +4315,8 @@ void main(){vec2 x=v;vec3 c;float h=0.;
     /* доля неба в дымке, густота слоя у земли (на рассвете стелется туман, вечером его меньше), 1/высота слоя, резкость конца видимости */
     RD.fg[0] = lerp(0.1, 0.92, dn) * (1 - 0.3 * E.fg) * (1 - 0.25 * tw) * (1 - 0.6 * dusk);
     const dawn = E.h < 12 ? 1 : 0;
-    RD.fg[1] = lerp(0.0028, 0.0075, dawn) * smooth(10, 1, abs(el - 2)) * (1 - E.wd) * lerp(1, lerp(0.8, lerp(1.2, 4, dawn), RD.open), dn) + 0.02 * E.fg ** 2;
+    RD.fg[1] =
+      lerp(0.0028, 0.0075, dawn) * smooth(10, 1, abs(el - 2)) * (1 - E.wd) * lerp(1, lerp(0.8, lerp(1.2, 4, dawn), RD.open), dn) + 0.02 * E.fg ** 2;
     RD.fg[2] = lerp(0.32, 0.55, dawn * dn * RD.open * smooth(12, 5, el));
     RD.fg[3] = lerp(1, 0.35, dn);
     /* где кончается видимость, 1/м: рядом воздух чист, дальше лес быстро уходит в дымку. В дождь днём это светлая пелена вдали, а не муть у капота */
@@ -6753,7 +6760,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
  c=mix(c,texture(uT1,v).rgb,uG.y);c*=uG.x*ex*(1.-uG.z*smoothstep(.10,1.05,r2));
  /* солнце в кадре: сияние, шестилучевая звезда и бледные зайчики на оси через середину кадра */
  if(sg.r>.002){vec2 a=vec2(uAsp,1.),s=(v-uSu.xy)*a;float d=length(s),t=atan(s.y,s.x),k=abs(cos(t*3.+.32)),m=abs(cos(t*3.+1.02));
-  c+=sg*(.75*exp(-d*d*150.)+.030/(d*d*14.+.05)+.03*exp(-d*2.2)+(pow(k,90.)*exp(-d*8.5)+pow(m,150.)*exp(-d*15.)*.5)*.9);
+  c+=sg*(.75*exp(-d*d*150.)+.030/(d*d*14.+.05)+.03*exp(-d*2.2)+(pow(k,90.)*exp(-d*8.5)+pow(m,150.)*exp(-d*15.)*.5)*(.25+.65*uSu.w));
   if(uSu.w>0.)for(int i=0;i<4;i++){float f=float(i),r=.030+.026*f*(4.-f)*.5;vec2 g=(v-mix(uSu.xy,vec2(.5),.55+.42*f+.25*f*f))*a;float q=length(g)/r;c+=sg*uSu.w*mix(vec3(.45,1.,.75),vec3(1.,.55,.35),fract(f*.37+.1))*smoothstep(1.,.90,q)*(.25+.75*q*q*q)*.012;}}
  c=aces(c*1.35);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,mix(1.02,.90,uNt)*uGk.x);c=mix(c,c*vec3(.94,1.0,1.08),(1.-smoothstep(0.,.32,l))*mix(.35,.7,uNt));c=clamp(c*mix(uTs,uTh,smoothstep(.02,.55,l)),0.,1.);
  c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c=mix(c,c*c*(3.-2.*c),uGk.y);
@@ -6761,9 +6768,57 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
 
   /* уровни качества; view — дальность леса ночью, far — ясным днём, sun — шагов луча солнца в воздухе */
   const QS = [
-    { name: 'Низкое', res: 0.62, dpr: 1.5, sh: 0, near: 20, view: 150, far: 220, grass: 30, small: 42, vol: 5, sun: 4, mb: 5, mir: 0, wn: 10, ss: 1024 },
-    { name: 'Среднее', res: 0.74, dpr: 1.75, sh: 1024, near: 27, view: 190, far: 330, grass: 42, small: 60, vol: 8, sun: 8, mb: 7, mir: 3, wn: 16, ss: 1536 },
-    { name: 'Высокое', res: 0.92, dpr: 2, sh: 1536, near: 38, view: 240, far: 470, grass: 58, small: 80, vol: 12, sun: 12, mb: 10, mir: 2, wn: 26, ss: 2048 },
+    {
+      name: 'Низкое',
+      res: 0.62,
+      dpr: 1.5,
+      sh: 0,
+      near: 20,
+      view: 150,
+      far: 220,
+      grass: 30,
+      small: 42,
+      vol: 5,
+      sun: 4,
+      mb: 5,
+      mir: 0,
+      wn: 10,
+      ss: 1024,
+    },
+    {
+      name: 'Среднее',
+      res: 0.74,
+      dpr: 1.75,
+      sh: 1024,
+      near: 27,
+      view: 190,
+      far: 330,
+      grass: 42,
+      small: 60,
+      vol: 8,
+      sun: 8,
+      mb: 7,
+      mir: 3,
+      wn: 16,
+      ss: 1536,
+    },
+    {
+      name: 'Высокое',
+      res: 0.92,
+      dpr: 2,
+      sh: 1536,
+      near: 38,
+      view: 240,
+      far: 470,
+      grass: 58,
+      small: 80,
+      vol: 12,
+      sun: 12,
+      mb: 10,
+      mir: 2,
+      wn: 26,
+      ss: 2048,
+    },
   ];
   const RD = {
     q: 1,
@@ -7483,7 +7538,11 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u2(p, 'uGk', g[6], g[7]);
     /* низкое солнце слепит сильнее; зайчики — только у внешней камеры */
     const s = lerp(0.35, 1, smooth(30, 4, E.el)) * E.day;
-    u3(p, 'uSuC', [0, 1, 2].map(c => SKYV[51 + c] * s));
+    u3(
+      p,
+      'uSuC',
+      [0, 1, 2].map(c => SKYV[51 + c] * s),
+    );
     u4(p, 'uSu', RD.su[0], RD.su[1], RD.su[2], CARS.view === 1 ? 0 : 1);
   }
   /* ── Тени солнца и луны: каскады вокруг камеры. Ближний обновляется каждый кадр, дальние — по очереди:
