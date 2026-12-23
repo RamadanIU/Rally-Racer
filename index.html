@@ -9871,10 +9871,11 @@ void main(){vec3 V=normalize(uEye-P),n=normalize(N),on=normalize(ON),nn;if(!gl_F
 /* ячейка и номер взмаха → четыре случайных числа */
 vec4 h4(vec3 p){vec4 q=fract(vec4(p.xyzx)*vec4(.1031,.1030,.0973,.1099));q+=dot(q,q.wzxy+33.33);return fract((q.xxyz+q.yzzw)*q.zywx);}
 /* слой мелких капель: p — место, мм; c — ячейка; R — радиусы; f — сколько выпало с прошлого взмаха (у капли свой порог h.w);
-   id — номер взмаха, с ним рисунок новый; mr — меньше точки экрана не рисуем; A — поворот слоя, чтобы сетки не совпадали */
+   id — номер взмаха, с ним рисунок новый; mr — точка экрана: капля не меньше её, а чтобы на мелком кадре они не слились в рябь, их там реже;
+   A — поворот слоя, чтобы сетки не совпадали */
 void drops(vec2 p,mat2 A,float c,vec2 R,float f,float id,float mr,float k,inout float F,inout vec2 G){vec2 q=p*A/c+A[0].yx*37.,b=floor(q),j=vec2(0.);
- for(int i=0;i<4;i++){vec2 n=b+vec2(i&1,i>>1);vec4 h=h4(vec3(n,id));float a=f-h.w;if(a<=0.)continue;vec2 e=(q+.38-n-.76*h.xy)*c;
-  float r=max(mix(R.x,R.y,h.z*h.z*h.z)*min(1.,.7+a*2.),mr);float sx=(h.y-.5)*.9,sy=mix(.62,1.08,h.x);e.x+=e.y*sx;e.y*=sy;float z=1.-dot(e,e)*.5/(r*r);if(z>0.){F+=z*z*k;j-=vec2(e.x,e.x*sx+e.y*sy)*(2.*z*k/(r*r));}}G+=A*j;}
+ for(int i=0;i<4;i++){vec2 n=b+vec2(i&1,i>>1);vec4 h=h4(vec3(n,id));float r=mix(R.x,R.y,h.z*h.z*h.z),t=max(r,1.)/mr,a=f*min(t*t,1.)-h.w;if(a<=0.)continue;vec2 e=(q+.38-n-.76*h.xy)*c;
+  r=max(r*min(1.,.7+a*2.),mr);float sx=(h.y-.5)*.9,sy=mix(.62,1.08,h.x);e.x+=e.y*sx;e.y*=sy;float z=1.-dot(e,e)*.5/(r*r);if(z>0.){F+=z*z*k;j-=vec2(e.x,e.x*sx+e.y*sy)*(2.*z*k/(r*r));}}G+=A*j;}
 /* поле и градиент → маска капли M и наклон поверхности n: середина плоская, край крутой; mm — точка экрана, мм */
 float skin(float F,vec2 G,float mm,out vec2 n,out float gm){gm=length(G);float w=gm*mm*.8+.006,r2=clamp((1.-sqrt(clamp(F,TF,1.)))*2.,0.,1.);
  n=-G/max(gm,1e-3)*pow(r2,clamp(.70-.40*log2(gm+.01),.6,1.8))*.95;return smoothstep(TF-w,TF+w,F);}
@@ -9893,7 +9894,7 @@ void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;flo
  vec2 q=(uv-.5)*2.;float r=uRect.w;vec2 a=abs(q)-1.+r;if(r>0.&&length(max(a,0.))>r)discard;vec3 c=texture(uMir,vec2(1.-uRect.x-uv.x*uRect.z,uv.y)).rgb*uMk;
  if(uRn>.01)c=mirDrops(c);
  if(uMode<1.5){vec2 g=vec2(q.x*2.9+(V.x+.10)*1.2,q.y);float w=1.-smoothstep(-.05,.05,max(abs(g.x)-1.75+.25*g.y,abs(g.y+.02)-.62));float b=smoothstep(.075,.055,abs(g.x-g.y*.85-.1))+smoothstep(.075,.055,abs(g.x+g.y*.85+.1))+smoothstep(.09,.07,abs(abs(g.x)-1.42));c=mix(vec3(.0035,.0036,.0042)+vec3(.02,.018,.015)*smoothstep(.02,.0,abs(abs(g.x)-1.45)),c,w*(1.-clamp(b,0.,1.)));}
- float n=texture(uNz,uv*vec2(1.7,.7)).r*.6+texture(uNz,uv*vec2(9.,4.)).g*.4,s=smoothstep(.62,.74,texture(uNz,uv*vec2(5.,2.2)+.3).r);c=c*.85*(1.-.6*s)+vec3(.020,.016,.012)*(s*(uMode>1.5?1.6:.35)+n*.5)*uK;o=vec4(c,1.);}`;
+ float n=texture(uNz,uv*vec2(1.7,.7)).r*.6+texture(uNz,uv*vec2(9.,4.)).g*.4,s=smoothstep(.56,.80,texture(uNz,uv*vec2(5.,2.2)+.3).r);c=c*.85*(1.-.20*s)+vec3(.020,.016,.012)*(s*(uMode>1.5?1.6:.35)+n*.5)*uK;o=vec4(c,1.);}`;
 
   /* ═══════════════════════════════════════════════════════════════════════════
    14. СТЕКЛО: капли и плёнка дождя, щётки, засохшая грязь и брызги, трещины
@@ -10767,7 +10768,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     /* грязь: дождь размачивает и смывает её, в сухую погоду стекло понемногу пылится снова */
     const go = GLS.t >= 0 ? 1 : 0;
     W.wi = sat(W.wi + dt * (W.rt > 0 ? W.rt * (0.02 + 0.3 * go) : -W.v / 9000));
-    W.wo = sat(W.wo + dt * (W.rt > 0 ? W.rt * 0.016 : -W.v / 9000));
+    W.wo = sat(W.wo + dt * (W.rt > 0 ? W.rt * 0.04 : -W.v / 9000));
     GLS.hits = GLS.film = 0;
     if (!W.on) {
       /* сухо: следующий дождь начнёт с пустого стекла */
