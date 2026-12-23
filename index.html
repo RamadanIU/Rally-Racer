@@ -4204,7 +4204,13 @@ void main(){vec2 x=v;vec3 c;float h=0.;
       B = BASE;
     if (abs(E.h - B.h) < 0.0004) return;
     B.h = E.h;
-    const S = (E.sun = skyDir(E.h, 12 * DEG));
+    /* Летом на севере солнце встаёт на северо-северо-востоке. Утром оно сдвинуто к северу и дальше обычного:
+       на большей части трассы рассвет светит спереди сбоку, между стволами, а не в затылок */
+    const S = (E.sun = skyDir(E.h, 12 * DEG)),
+      w = -38 * DEG * smooth(0.5, 4, E.h) * smooth(11, 5, E.h),
+      x = S[0];
+    S[0] = x * cos(w) - S[2] * sin(w);
+    S[2] = x * sin(w) + S[2] * cos(w);
     E.moon = skyDir(E.h + 9.2, 9 * DEG);
     E.el = B.el = Math.asin(S[1]) / DEG;
     skyRow(B.el, E.h < 12 ? 1 : 0);
@@ -6756,7 +6762,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
  c=mix(c,texture(uT1,v).rgb,uG.y);c*=uG.x*ex*(1.-uG.z*smoothstep(.10,1.05,r2));
  /* солнце в кадре: сияние, шестилучевая звезда и бледные зайчики на оси через середину кадра */
  if(sg.r>.002){vec2 a=vec2(uAsp,1.),s=(v-uSu.xy)*a;float d=length(s),t=atan(s.y,s.x),k=abs(cos(t*3.+.32)),m=abs(cos(t*3.+1.02));
-  c+=sg*(.75*exp(-d*d*150.)+.030/(d*d*14.+.05)+.03*exp(-d*2.2)+(pow(k,90.)*exp(-d*8.5)+pow(m,150.)*exp(-d*15.)*.5)*.9);
+  c+=sg*(.75*exp(-d*d*150.)+.030/(d*d*14.+.05)+.03*exp(-d*2.2)+(pow(k,90.)*exp(-d*8.5)+pow(m,150.)*exp(-d*15.)*.5)*(.25+.65*uSu.w));
   if(uSu.w>0.)for(int i=0;i<4;i++){float f=float(i),r=.030+.026*f*(4.-f)*.5;vec2 g=(v-mix(uSu.xy,vec2(.5),.55+.42*f+.25*f*f))*a;float q=length(g)/r;c+=sg*uSu.w*mix(vec3(.45,1.,.75),vec3(1.,.55,.35),fract(f*.37+.1))*smoothstep(1.,.90,q)*(.25+.75*q*q*q)*.012;}}
  c=aces(c*1.35);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,mix(1.02,.90,uNt)*uGk.x);c=mix(c,c*vec3(.94,1.0,1.08),(1.-smoothstep(0.,.32,l))*mix(.35,.7,uNt));c=clamp(c*mix(uTs,uTh,smoothstep(.02,.55,l)),0.,1.);
  c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c=mix(c,c*c*(3.-2.*c),uGk.y);
