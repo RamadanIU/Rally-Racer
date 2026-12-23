@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Ралли «Тёмный бор»</title>
-<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: ночной гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Тёмный лес, свет фар, грязь на стекле, штурман со стенограммой. Кузов мнётся от ударов, детали отрываются, поломки меняют ход машины. Гоночный симулятор, rally racing game.">
+<meta name="description" content="Ралли в браузере: лесной гравийный спецучасток в любое время суток и в любую погоду — от рассвета до ночи, от ясного неба до грозы.">
+<meta name="claude:search" content="Реалистичная 3D-игра про ралли в браузере: гравийный спецучасток «Тёмный бор» и один раллийный хэтчбек. Игрок проходит лесную трассу на время с видом из кокпита или от третьего лица и сам выбирает время суток и погоду: рассвет, утро, солнечный день, закат, сумерки, ночь при свете фар; ясно, облачно, дождь, гроза, туман. Время идёт прямо по ходу заезда, погода меняется, на мокрой дороге машина скользит. Руль — наклон телефона, газ и тормоз аналоговые, есть ручник; на компьютере — клавиши или геймпад. Капли и грязь на стекле, штурман со стенограммой. Кузов мнётся от ударов, детали отрываются, поломки меняют ход машины. Гоночный симулятор, rally racing game, day night cycle, dynamic weather.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0a0d12">
 <meta name="mobile-web-app-capable" content="yes">
@@ -273,9 +274,16 @@ claude-share {
   min-height: 64px;
   padding: 5px 0;
   border: 0;
-  font-size: 15px;
+  font-size: clamp(13.5px, 1.05vw, 16px);
   line-height: 1.05;
   white-space: nowrap;
+}
+.dock [data-set='wx'] .seg {
+  display: flex;
+}
+.dock [data-set='wx'] button {
+  flex: 1 1 auto;
+  padding: 5px 3px;
 }
 .seg button:hover {
   background: #f1efe821;
@@ -390,7 +398,24 @@ claude-share {
   top: calc(var(--st) + 12px);
   display: grid;
   justify-items: start;
-  text-shadow: 0 1px 5px #000c;
+  /* днём за цифрами светлое небо: тень плотнее, чем нужна была ночью */
+  text-shadow:
+    0 0 2px #000,
+    0 1px 7px #000d;
+}
+/* который час на спецучастке и какая погода */
+#hcond {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#hcond svg {
+  width: 21px;
+  height: 21px;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 3px #000a);
 }
 #time {
   font-size: clamp(27px, 7.4vh, 42px);
@@ -909,6 +934,23 @@ claude-share {
 #fsub {
   color: var(--sand);
 }
+#fcond {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  font-size: 16px;
+  font-weight: 500;
+  max-width: 64ch;
+}
+#fcond i {
+  display: flex;
+  gap: 5px;
+}
+#fcond svg {
+  width: 25px;
+  height: 25px;
+}
 #ftable {
   list-style: none;
   width: 100%;
@@ -1217,11 +1259,23 @@ input[type='range'] {
   bottom: auto;
   top: calc(var(--st) + 12px);
 }
+/* в заезде — под карточкой штурмана, а не поверх неё */
+#ui[data-state='race'] #toast {
+  top: calc(var(--st) + clamp(56px, 16vh, 84px) + 21px);
+}
 #ui.opts > :not(#opts):not(#toast),
 #ui.rot > :not(#rot) {
   display: none !important;
 }
 @media (max-aspect-ratio: 1/1) {
+  #clock {
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 13px;
+  }
+  #ui[data-state='race'] #toast {
+    top: calc(var(--st) + clamp(56px, 16vh, 84px) + 95px);
+  }
   #ui[data-state='count'] #msg {
     top: calc(var(--st) + 86px);
     left: 7%;
@@ -1476,7 +1530,7 @@ input[type='range'] {
 
   <div id="hud">
     <div id="prog"><i></i></div>
-    <div id="clock"><b id="time">0:00.0</b><span id="delta"></span><span id="pen"></span></div>
+    <div id="clock"><b id="time">0:00.0</b><span id="hcond"><svg viewBox="0 0 24 24" aria-hidden="true"><use id="hwx"/></svg><span id="hclk"></span></span><span id="delta"></span><span id="pen"></span></div>
     <div id="note"><svg id="nicon" viewBox="0 0 64 64"></svg><div><b id="nnum"></b><span id="ntext"></span></div><div class="nx"><svg id="nicon2" viewBox="0 0 64 64"></svg><b id="nnum2"></b></div></div>
     <div id="tools"><button id="bview" aria-label="Сменить вид"><svg><use href="#i-cam"/></svg></button><button id="bpause" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button></div>
     <div id="help"><button id="breset"><svg><use href="#i-back"/></svg><span>На трассу, +5 с</span></button><button id="bfix"><svg><use href="#i-fix"/></svg><span>Ремонт</span></button></div>
@@ -1503,7 +1557,7 @@ input[type='range'] {
     <div class="cond dock"></div>
   </section>
 
-  <section id="fin" class="sheet wide scroll"><div class="res"><h2 id="ftitle">Финиш</h2><p id="ftime"></p><p id="fsub"></p><div class="row"><button class="plate" data-act="restart"><span>Ещё раз</span></button><button class="line" data-act="menu">В меню</button></div></div><ol id="ftable"></ol></section>
+  <section id="fin" class="sheet wide scroll"><div class="res"><h2 id="ftitle">Финиш</h2><p id="ftime"></p><p id="fsub"></p><p id="fcond"></p><div class="row"><button class="plate" data-act="restart"><span>Ещё раз</span></button><button class="line" data-act="menu">В меню</button></div></div><ol id="ftable"></ol></section>
 
   <section id="opts" class="sheet wide scroll">
     <h2>Настройки</h2>
@@ -16536,6 +16590,12 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       spT: 0,
       wrong: 0,
       hint: 0,
+      /* сырость за заезд (сумма по времени и само время), час старта, какая погода была и сколько секунд, предупредил ли штурман */
+      ws: 0,
+      wn: 0,
+      h0: 0,
+      seen: [],
+      slip: false,
     };
   /* Опорный график: время (с) на каждые 100 м от старта — чистый проезд без ошибок */
   const REFT = [
@@ -16552,8 +16612,14 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     ['Г. Полозов, А. Ива', 1.225],
     ['С. Кротов, Е. Мох', 1.34],
   ];
-  let BEST = store.get('best', null);
-  if (BEST && !(Array.isArray(BEST.sp) && BEST.t > 60)) BEST = null;
+  /* Рекорды сухой и мокрой трассы раздельно: на мокрой время другое. Прежний рекорд (ключ best) остаётся сухим */
+  const bestOk = b => (b && Array.isArray(b.sp) && b.t > 60 ? b : null),
+    BEST = { dry: bestOk(store.get('best', null)), wet: bestOk(store.get('bestWet', null)) },
+    ROADS = { dry: 'на сухой', wet: 'на мокрой' };
+  /* средняя сырость заезда и к какой дороге он относится; у графика и соперников погода та же, что у игрока */
+  const wetAvg = () => (GAME.wn > 0 ? GAME.ws / GAME.wn : 0),
+    road = () => (wetAvg() > 0.35 ? 'wet' : 'dry'),
+    slow = () => 1 + 0.09 * wetAvg();
   const fmt = (t, d = 1) => {
       const n = pow(10, d),
         v = Math.round(t * n) / n,
@@ -16565,8 +16631,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   const refAt = s => {
     const x = clamp((s - TR.start) / 100, 0, 39.99),
       i = floor(x),
-      T = BEST ? BEST.sp : null,
-      g = j => (T ? (T[j] ?? BEST.t) : REFT[j] * REFK);
+      b = BEST[road()],
+      k = REFK * slow(),
+      g = j => (b ? (b.sp[j] ?? b.t) : REFT[j] * k);
     return lerp(g(i), g(i + 1), x - i);
   };
   function setState(s) {
@@ -16685,6 +16752,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     envStep(0, 1);
     if (how === 'menu') VIEW.oc = shotAt(E.h);
     condText();
+    hudCond();
   }
   function condGo(h) {
     const C = COND;
@@ -16815,9 +16883,19 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   /* подписи, которые меняются только от выбора */
   function condText() {
     $('sub').textContent = `${TOD[SET.tod][2]} гравийный спецучасток${SKIES[SET.wx][1]}`;
-    $('facts').textContent =
-      `${((TR.finish - TR.start) / 1000).toFixed(1).replace('.', ',')} км, ${TR.corners.length} поворотов` +
-      (BEST ? `, ваш рекорд ${fmt(BEST.t)}` : '');
+    $('facts').textContent = `${((TR.finish - TR.start) / 1000).toFixed(1).replace('.', ',')} км, ${TR.corners.length} поворотов` + bestText();
+  }
+  /* рекорд для той дороги, которую обещает выбранная погода; если она меняется — оба */
+  function bestText() {
+    const L = (SET.wx === 'mix' ? ['dry', 'wet'] : [SET.wx === 'rain' || SET.wx === 'storm' ? 'wet' : 'dry']).filter(k => BEST[k]);
+    return L.length ? ', рекорд ' + L.map(k => `${fmt(BEST[k].t)} ${ROADS[k]}`).join(', ') : '';
+  }
+  /* строка под временем заезда */
+  function hudCond() {
+    const w = wxIcon(wxNow()),
+      t = clock(ENV.h);
+    if ($('hclk').textContent !== t) $('hclk').textContent = t;
+    if ($('hwx').getAttribute('href') !== w) $('hwx').setAttribute('href', w);
   }
   /* часы, нынешняя погода и солнце на полосе: пока открыто меню или пауза */
   function condShow() {
@@ -16904,7 +16982,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     } catch (e) {
       console.error(e);
     }
-    if (!demo) say('Приготовиться');
+    if (!demo) say(SET.wx === 'rain' || SET.wx === 'storm' ? 'Приготовиться. Скользко' : 'Приготовиться');
     /* датчик спрашиваем первым и прямо из нажатия; полный экран — после ответа, иначе он закрыл бы вопрос о доступе */
     const left = PADS[padKey('touch')]?.wheel ? '' : ' слева';
     if (!demo && TOUCH && SET.steer === 'tilt' && !(await askMotion().catch(() => false)))
@@ -16991,9 +17069,14 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       wrong: 0,
       beep: 9,
       hint: 0,
+      ws: 0,
+      wn: 0,
+      seen: [],
     });
     mudReset(0.03, 1);
     condReset(demo ? 'demo' : '');
+    G.h0 = ENV.h;
+    G.slip = ENV.wet > 0.3;
     VIEW.mode = SET.view;
     RD.fade = 0;
     carToRender(0.016);
@@ -17019,6 +17102,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     syncUi();
     if (demo) flash('Показ трассы. Нажмите паузу, чтобы выйти', 4000);
     else if (steerMode() === 'tilt') flash('Держите телефон ровно: это положение станет нулём руля', 3700);
+    else if (G.slip) flash('Дорога мокрая: тормозите раньше', 3000);
   }
   function toMenu() {
     healCar();
@@ -17303,7 +17387,19 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   }
   function raceRules(dt, s0, I) {
     const G = GAME,
-      C = CAR;
+      C = CAR,
+      w = wxNow(),
+      last = G.seen[G.seen.length - 1];
+    G.ws += ENV.wet * dt;
+    G.wn += dt;
+    if (last?.[0] === w) last[1] += dt;
+    else G.seen.push([w, dt]);
+    /* дорога намокла по ходу заезда: штурман предупреждает; когда просохнет, предупредит снова */
+    if (!G.slip && ENV.wet > 0.3) {
+      G.slip = true;
+      say('Скользко');
+      flash('Дорога мокрая, скользко', 2400);
+    } else if (G.slip && ENV.wet < 0.1) G.slip = false;
     showNote();
     const k = floor((C.s - TR.start) / 100);
     while (G.splits.length <= k && G.splits.length < 41) G.splits.push(+G.t.toFixed(2));
@@ -17313,7 +17409,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       G.sp = q;
       G.spT = G.t;
       const e = $('delta');
-      e.textContent = sgn(G.delta) + (BEST ? ' к рекорду' : ' к графику');
+      e.textContent = sgn(G.delta) + (BEST[road()] ? ' к рекорду' : ' к графику');
       e.className = G.delta < 0 ? 'good' : 'bad';
       beep(G.delta < 0 ? 980 : 520, 0.12, 0.14);
     }
@@ -17347,8 +17443,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function finish() {
     const G = GAME,
       t = +G.t.toFixed(2),
-      rec = !G.demo && (!BEST || t < BEST.t),
-      old = BEST;
+      rd = road(),
+      old = BEST[rd],
+      rec = !G.demo && (!old || t < old.t);
     setState('fin');
     VIEW.orb = 9;
     VIEW.oc = -0.62;
@@ -17361,6 +17458,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     try {
       speechSynthesis?.cancel();
     } catch {}
+    finCond(rd);
     if (G.demo) {
       $('ftitle').textContent = 'Показ окончен';
       $('ftime').textContent = fmt(t);
@@ -17369,10 +17467,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       return;
     }
     if (rec) {
-      BEST = { t, sp: [...G.splits] };
-      store.set('best', BEST);
+      BEST[rd] = { t, sp: [...G.splits] };
+      store.set(rd === 'wet' ? 'bestWet' : 'best', BEST[rd]);
     }
-    const L = CREWS.map(([n, k]) => ({ n, t: REFT[39] * 0.995 * k }));
+    const L = CREWS.map(([n, k]) => ({ n, t: REFT[39] * 0.995 * k * slow() }));
     L.push({ n: 'А. Ветров, М. Лесная', t, me: 1 });
     L.sort((a, b) => a.t - b.t);
     const pl = L.findIndex(x => x.me) + 1;
@@ -17381,14 +17479,26 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('fsub').textContent =
       (rec
         ? old
-          ? 'Новый рекорд, быстрее на ' + (old.t - t).toFixed(2) + ' с.'
-          : 'Первый результат записан.'
-        : 'Отставание от рекорда ' + (t - BEST.t).toFixed(2) + ' с.') +
+          ? `Новый рекорд ${ROADS[rd]} трассе, быстрее на ${(old.t - t).toFixed(2)} с.`
+          : `Первый результат ${ROADS[rd]} трассе записан.`
+        : `Отставание от рекорда ${ROADS[rd]} трассе ${(t - old.t).toFixed(2)} с.`) +
       (G.pen ? ' Штраф ' + G.pen + ' с.' : '') +
       (!DM.lv ? '' : DM.on ? ` Повреждения: ${DM.pct} %.` : ' Машина без царапин.');
     $('ftable').innerHTML = L.map(
       (x, i) => `<li${x.me ? ' class="me"' : ''}><span>${i + 1}</span><span>${x.n}</span><span>${fmt(x.t, 1)}</span></li>`,
     ).join('');
+  }
+  /* условия заезда на финише: какая погода была (мимолётная не в счёт), в котором часу старт и финиш, какой была дорога */
+  function finCond(rd) {
+    const G = GAME,
+      long = G.seen.filter(x => x[1] > 5),
+      L = [...new Set((long.length ? long : G.seen).map(x => x[0]))],
+      a = clock(G.h0),
+      b = clock(ENV.h),
+      n = L.map(w => SKIES[w][0].toLowerCase()).join(', ');
+    $('fcond').innerHTML =
+      `<i>${L.map(w => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="${wxIcon(w)}"/></svg>`).join('')}</i>` +
+      `<span>${n[0]?.toUpperCase() || ''}${n.slice(1)}. ${a === b ? a : `Старт в ${a}, финиш в ${b}`}. Дорога ${rd === 'wet' ? 'мокрая' : 'сухая'}.</span>`;
   }
   const GC = $('gauge').getContext('2d');
   function hud(dt, I) {
@@ -17402,6 +17512,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     G.dsp -= dt;
     if (G.dsp <= 0) {
       G.dsp = 0.05;
+      hudCond();
       dash();
       if (!SET.view) {
         GC.drawImage(DSP.g.canvas, 0, 0);
@@ -17514,7 +17625,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     const c = padRect($('clock')),
       n = padRect($('note')),
       S = [
-        { x: c.x, y: c.y, w: max(c.w, 120), h: max(c.h, 52) },
+        { x: c.x, y: c.y, w: max(c.w, 120), h: max(c.h, 74) },
         { x: innerWidth / 2 - 120, y: n.y, w: 240, h: n.h },
       ];
     UI.className = cls;
@@ -18500,6 +18611,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     prog,
     progFinish,
     COND,
+    BEST,
+    hud,
     TOD,
     SKIES,
     SPOT,
