@@ -3306,16 +3306,14 @@ void main(){ivec2 px=ivec2(gl_FragCoord.xy);vec4 c=texelFetch(uT0,px,0);float z=
  float F=.12+.88*pow(1.-max(dot(n,V),0.),2.7);
  o=vec4(mix(c.rgb,c.rgb*(1.-F)+e*F,min(-c.a,1.)),0.);}`;
   /* ── Деревья и кусты: ствол и ветки одним рисованием ── */
-  const VS_VEG = `in vec3 aP;in vec4 aN;in vec2 aU;in vec4 aC;in vec4 aI,aJ;uniform mat4 uVP;uniform vec3 uEye;uniform float uT;uniform vec4 uCarP,uLk;
-out vec3 P,N;out vec2 uv;out vec4 tc;flat out float fd;out float nf;
+  const VS_VEG = `in vec3 aP;in vec4 aN;in vec2 aU;in vec4 aC;in vec4 aI,aJ;uniform mat4 uVP;uniform float uT;uniform vec4 uCarP;
+out vec3 P,N;out vec2 uv;out vec4 tc;flat out float fd;
 void main(){vec3 p=aP*aI.w;mat2 r=mat2(aJ.x,aJ.y,-aJ.y,aJ.x);p.xz=r*p.xz;vec3 n=aN.xyz;n.xz=r*n.xz;
  float sw=aN.w,ph=aI.x*.7+aI.z*.9;p.xz+=sw*vec2(sin(uT*1.1+ph+aP.y*.4),cos(uT*.9+ph*1.3))*(.035+.006*aP.y);p.y+=sw*sin(uT*1.7+ph+aP.x*2.)*.02;
  P=p+aI.xyz;
 #ifdef LOW
  vec3 cd=P-uCarP.xyz;float cl=length(cd);P.xz+=cd.xz/max(cl,.3)*uCarP.w*.12*smoothstep(4.,1.,cl)*max(aP.y,0.);
 #endif
- /* камеру повернули в лес: ветки и стволы между ней и машиной тают. uLk — середина машины и сила */
- vec3 lk=uLk.xyz-uEye;float lt=dot(P-uEye,lk)/max(dot(lk,lk),1e-4),lr=distance(P,uEye+lk*clamp(lt,0.,1.)),lw=mix(1.,2.3,clamp(lt,0.,1.));nf=1.-uLk.w*smoothstep(lw*1.5,lw,lr)*smoothstep(1.15,.95,lt);
  N=n;uv=aU*4.;/* aJ.w: целая часть — затенение (0–15), дробная — оттенок */tc=vec4(aC.rgb*2.*(1.+(fract(aJ.w)-.5)*vec3(.55,.30,.25)),aC.a*floor(aJ.w)/15.);fd=aJ.z;gl_Position=uVP*vec4(P,1.);}`;
   const GL_ALPHA = `
 /* альфа-тест с поправкой на уровень детализации: дальняя листва не редеет */
@@ -3323,8 +3321,11 @@ bool cut(vec4 a,vec2 uv,float S,float fade,float thr){vec2 x=dFdx(uv*S),y=dFdy(u
   const FS_VEG =
     GL_LIGHT +
     GL_ALPHA +
-    `in vec3 P,N;in vec2 uv;in vec4 tc;flat in float fd;in float nf;uniform sampler2D uVa,uVn;out vec4 o;
-void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;float fw=fd*nf;if(!bark&&cut(a,uv,2048.,fw,.42))discard;if(bark&&fw<.995&&fw<ign(gl_FragCoord.xy+uFr*5.588))discard;
+    `in vec3 P,N;in vec2 uv;in vec4 tc;flat in float fd;uniform sampler2D uVa,uVn;uniform vec4 uLk;out vec4 o;
+void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;float fw=fd;
+ /* камеру повернули в лес: ветки и стволы между ней и машиной тают. uLk — середина машины и сила */
+ if(uLk.w>0.){vec3 lk=uLk.xyz-uEye;float lt=dot(P-uEye,lk)/max(dot(lk,lk),1e-4),lc=clamp(lt,0.,1.),lw=mix(1.,2.3,lc);fw*=1.-uLk.w*smoothstep(lw*1.5,lw,distance(P,uEye+lk*lc))*smoothstep(1.15,.95,lt);}
+ if(!bark&&cut(a,uv,2048.,fw,.42))discard;if(bark&&fw<.995&&fw<ign(gl_FragCoord.xy+uFr*5.588))discard;
  vec4 b=texture(uVn,uv);vec3 alb=a.rgb/max(a.a,.05)*tc.rgb;if(!bark)alb*=vec3(1.22,.96,.86);b.xyz/=max(b.a,.05);vec2 m=b.xy*2.-1.;
  vec3 p1=dFdx(P),p2=dFdy(P);vec2 t1=dFdx(uv),t2=dFdy(uv);vec3 T=p1*t2.y-p2*t1.y,Bt=p2*t1.x-p1*t2.x;float il=inversesqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-14));
  vec3 V=normalize(uEye-P),n0=normalize(N),n=normalize(n0+(T*m.x+Bt*m.y)*il*(bark?1.1:.8));float ao=tc.a*b.z;
@@ -5380,7 +5381,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     gl.disable(gl.CULL_FACE);
     if (full) {
       p = use(progFinish(PROGS.veg), VP, eye);
-      u4(p, 'uLk', RD.carP[0], RD.carP[1] + 0.7, RD.carP[2], CARS.view === 1 ? 0 : LOOK.w);
+      u4(p, 'uLk', RD.carP[0], RD.carP[1] + 0.7, RD.carP[2], LOOK.see);
       drawVeg();
       p = use(progFinish(PROGS.grass), VP, eye);
       u1(p, 'uGr', Q.grass);
@@ -5588,7 +5589,7 @@ void main(){
  float red=smoothstep(.022,.080,C.r);if(uClip<-.5){o=vec4(exp(-mix(vec3(.04,.07,.07),vec3(.30,2.6,3.1),red)/max(dot(n,V),.22)),1.);return;}
  /* кадр мельче экрана, а сглаживание копит кадры: фактуру берём резче */
  vec2 dx=dFdx(uv)*.6,dy=dFdy(uv)*.6;vec3 a=abs(normalize(ON));
- vec2 q=a.y>max(a.x,a.z)?O.xz:a.z>a.x?O.xy:O.zy;q+=sign(O.x)*.37;vec4 s1=texture(uNz,q*.8),s2=texture(uNz,q*3.7);float s3=texture(uNz,q*13.).g,nz=s1.r*.45+s2.g*.35+s3*.20;
+ vec2 q=a.y>max(a.x,a.z)?O.xz:a.z>a.x?O.xy:O.zy+sign(O.x)*.37;vec4 s1=texture(uNz,q*.8),s2=texture(uNz,q*3.7);float s3=texture(uNz,q*13.).g,nz=s1.r*.45+s2.g*.35+s3*.20;
  /* грязь ложится снизу вверх: сначала арки за колёсами, пороги и корма, последними стёкла и крыша. late — на каком уровне она сюда доходит */
  float bz=(O.z-sign(O.z)*1.27-.20)*2.6,ar=.34*exp(-bz*bz)+.22*smoothstep(1.4,1.9,O.z),late=clamp((O.y-.24-ar)*1.2+(s1.r-.5)*.7,0.,1.),mk=1.3*mix(uMud.x,pow(clamp((uMud.x-late*.45)*1.82,0.,1.),.6),uMud.z),wet=uMud.y;
  /* глубина цвета: тёмные доли темнее, красный насыщеннее, белый без изменений */
@@ -7243,12 +7244,14 @@ void main(){
   const FS_CK =
     GL_LIGHT +
     GL_DETAIL +
-    `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0;uniform mat4 uM;uniform vec3 uF[4];uniform float uEm,uA;out vec4 o;
+    `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0;uniform mat4 uM;uniform vec3 uF[4];uniform float uEm,uA;uniform vec2 uHd;out vec4 o;
 const vec3 W1=vec3(-.05,.985,-.82),W2=vec3(-.05,1.19,-.56),W3=vec3(-.90,1.12,.0);
 float ar(vec3 m,vec3 l,float w){float d=dot(l,l);return max(dot(m,l)*inversesqrt(d)+w,0.)/(1.+w)/(.30+d);}
 float bx(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*smoothstep(b+e,b-e,x);}
 void main(){vec3 V=normalize(uEye-P),n=normalize(N),on=normalize(ON),nn;if(!gl_FrontFacing){n=-n;}float l=floor(M.z*255.+.5);vec4 d=detail(O,on,l,nn),t=texture(uT0,uv);n=normalize(n+mat3(uM)*nn*.9);
  vec3 alb=mix(C.rgb*d.b*2.+.0022,t.rgb/max(t.a,.01)*(.8+.4*d.b),t.a);float rough=clamp(M.x+(d.a-.5)*.6,.05,1.),met=M.y;mat3 I=mat3(uCarI);vec3 p=(uCarI*vec4(P,1.)).xyz,m=I*n,v=I*V;
+ /* капот за стеклом пачкается вместе с машиной. uHd — сколько на нём грязи и насколько она мокрая */
+ if(uHd.x>0.){float q=texture(uNz,p.xz*3.7).r*.45+texture(uNz,p.xz*13.).g*.55,h=.80-.36*uHd.x,g=smoothstep(h,h+.10,q);alb=mix(alb*mix(vec3(1.),vec3(.52,.44,.36),uHd.x),vec3(.112,.084,.058)*(.5+q)*(1.-.45*uHd.y),g);rough=mix(rough,.9-.5*uHd.y,g);}
  float ao=C.a*K.r,fz=(l==2.||l==5.||l==11.)?1.:0.,w=.28+.27*fz;vec3 E=uF[0]*ao*(.72+.28*m.y+.10*m.z)+uF[1]*K.g*ar(m,W1-p,w)+uF[2]*K.b*ar(m,W2-p,w)+uF[3]*K.a*ar(m,W3-p,w);
  float nv=max(dot(m,v),0.),fr=pow(1.-nv,5.);vec3 c=alb*(1.-met)*E*(1.+fz*1.6*pow(1.-nv,2.5));vec3 f0=mix(vec3(.04),alb,met),F=f0+(1.-f0)*fr*(1.-rough)*(1.-rough);
  vec3 r=reflect(-v,m);float g=r.y-.8*r.z,t1=(.925+.8*(p.z+.9)-p.y)/g,t2=(-.88-p.x)/r.x,mk=0.,rr=rough*rough;
@@ -7756,7 +7759,9 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     u1(p, 'uEm', CKS.em);
     u1(p, 'uA', 0.6);
     um(p, 'uM', RD.carM);
+    u2(p, 'uHd', smooth(0.1, 1, CARS.mud), CARS.wet);
     drawM(CK.cowl);
+    u2(p, 'uHd', 0, 0);
     for (const w of WIP) {
       const a = GLS.ang,
         X = vadd(vmul(GAX[0], cos(a)), vmul(GAX[1], sin(a))),
@@ -9060,13 +9065,13 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   };
   /* Камера, повёрнутая игроком: yaw и pitch — насколько она отошла от обычного места, zoom — во сколько раз дальше,
      vy и vp — разгон после броска пальцем, n — сколько пальцев держит, idle — сколько секунд машина едет с отпущенной камерой,
-     w — насколько камера смотрит уже не на дорогу, а на саму машину */
-  const LOOK = { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, n: 0, idle: 0, w: 0 };
+     w — насколько камера смотрит уже не на дорогу, а на саму машину, see — насколько тают ветки перед ней, up — подъём над валунами */
+  const LOOK = { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, n: 0, idle: 0, w: 0, see: 0, up: 0 };
   function lookStep(dt) {
     const L = LOOK,
       cab = VIEW.mode === 1;
     if (!cab) L.yaw = wrapPi(L.yaw);
-    if (VIEW.init) Object.assign(L, { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, idle: 0 });
+    if (VIEW.init) Object.assign(L, { yaw: 0, pitch: 0, zoom: 1, z: 1, vy: 0, vp: 0, idle: 0, up: 0 });
     if (L.n) L.idle = 0;
     else {
       L.yaw += L.vy * dt;
@@ -9074,8 +9079,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       const k = exp(-3.8 * dt);
       L.vy *= k;
       L.vp *= k;
-      /* на ходу через пару секунд камера сама уходит на место, на стоянке остаётся, где её оставили */
-      L.idle = CAR.kmh > 6 ? L.idle + dt : 0;
+      /* на ходу через пару секунд камера сама уходит на место; на стоянке и задним ходом остаётся, где её оставили */
+      L.idle = CAR.kmh > 6 && CAR.gear > 0 ? L.idle + dt : 0;
       const b = 1 - exp(-3.2 * smooth(1.6, 2.6, L.idle) * dt);
       L.yaw -= L.yaw * b;
       L.pitch -= L.pitch * b;
@@ -9110,6 +9115,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     CARS.view = V.mode === 1 ? 1 : 0;
     if (V.mode !== 2) lookStep(dt);
     if (V.mode === 1) {
+      LOOK.see = 0;
       /* голова на пружине: перегрузки уводят её от подголовника */
       const ax = C.acc[0] * R[0] + C.acc[1] * R[1] + C.acc[2] * R[2],
         ay = C.acc[0] * R[3] + C.acc[1] * R[4] + C.acc[2] * R[5] - 9.81,
@@ -9163,19 +9169,21 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       V.fov = damp(V.fov, 54 + 13 * smooth(8, 42, sp), 3, dt);
       /* обычное место — в 1,92 м над дорогой за кормой, взгляд вперёд по ходу. Повёрнутая камера ходит по сфере вокруг машины и смотрит на неё */
       const L = LOOK,
-        w = (L.w = smooth(0, 0.7, hypot(L.yaw, L.pitch * 1.6))),
+        e0 = atan2(1.17, V.dist),
+        el = clamp(e0 + L.pitch, -0.1, 1.35),
+        w = smooth(0, 0.7, hypot(L.yaw, (el - e0) * 1.6)),
         yaw = V.yaw + L.yaw,
         fx = sin(yaw),
         fz = -cos(yaw),
         k = V.shake,
-        e0 = atan2(1.17, V.dist),
-        el = clamp(e0 + L.pitch, -0.1, 1.35),
         ch = cos(el),
         sh = sin(el),
         d = max(hypot(V.dist, 1.17) * L.z, lookMin(fx * R[0] + fz * R[2], sh, fx * R[6] + fz * R[8]) + 0.35),
         x = o[0] - fx * ch * d,
         z = o[2] - fz * ch * d;
       L.pitch = el - e0;
+      L.w = w;
+      L.see = max(w, smooth(1.05, 1.4, L.z));
       /* не под землю и не за бугор: луч от камеры до машины проходит над склоном */
       let y = max(V.y + 0.75 + sh * d, groundH(x, z, GN) + lerp(0.75, 0.32, w));
       if (w > 0) {
@@ -9184,10 +9192,18 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
           y = max(y, o[1] + 0.75 + ((g - o[1] - 0.75) / t) * w);
         }
         /* над валунами и штабелями брёвен камера приподнимается */
-        const c = WORLD.map.get(floor((z - GR.z0) / CS) * 4096 + floor((x - GR.x0) / CS));
-        for (const q of c?.col || [])
-          if (q[2] > 0.3) y = max(y, lerp(y, groundH(q[0], q[1], GN) + 0.6 + q[2] * 1.5, w * smooth(q[2] + 1.3, q[2] + 0.4, hypot(q[0] - x, q[1] - z))));
-      }
+        let top = y;
+        const cell = (a, b) => floor((a - b) / CS);
+        for (let j = cell(z - 4, GR.z0); j <= cell(z + 4, GR.z0); j++)
+          for (let i = cell(x - 4, GR.x0); i <= cell(x + 4, GR.x0); i++)
+            for (const q of WORLD.map.get(j * 4096 + i)?.col || []) {
+              if (q[2] < 0.3) continue;
+              const near = smooth(q[2] + 2.4, q[2] + 0.4, hypot(q[0] - x, q[1] - z));
+              if (near > 0) top = max(top, lerp(y, groundH(q[0], q[1], GN) + 0.6 + q[2] * 1.5, w * near));
+            }
+        L.up = damp(L.up, top - y, 7, dt);
+        y += L.up;
+      } else L.up = 0;
       CAM.p = [
         x + n(19, 1) * 0.01 * rough * k + n(33, 6) * 0.09 * V.sh,
         y + n(21, 2) * 0.012 * rough * k + n(35, 5) * 0.09 * V.sh,
@@ -9202,7 +9218,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       CAM.fov = (asp < 1.5 ? V.fov * 1.12 : V.fov) * DEG;
       CAM.near = 0.12;
     } else {
-      LOOK.w = 0;
+      LOOK.w = LOOK.see = 0;
       /* облёт: камера ходит дугой перед машиной */
       V.orb += dt;
       const port = asp < 1,
@@ -9476,6 +9492,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function lookDown(e) {
     if (!lookLive() || LOOKP.size > 1 || e.button > 0) return;
     e.preventDefault();
+    document.activeElement?.blur?.();
     LOOKP.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
     try {
       cv.setPointerCapture(e.pointerId);
@@ -9499,6 +9516,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       p.x = e.clientX;
       p.y = e.clientY;
       p.t = e.timeStamp;
+      if (!lookLive()) return;
       LOOK.yaw += a;
       LOOK.pitch += b;
       if (two) lookZoom(g / max(lookGap(), 1));
