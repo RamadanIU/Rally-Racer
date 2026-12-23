@@ -6079,6 +6079,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   const POOLS = FEATURES.filter(f => f.t === 'puddle').map(f => [TR.x[f.s], TR.z[f.s], f.len]);
   /* Камера: позиция, взгляд, верх, угол обзора */
   const CAM = { p: [0, 2, 0], f: [0, 0, -1], u: [0, 1, 0], fov: 50 * DEG, near: 0.08 };
+  /* shadow — кто ещё бросает тень от солнца: f(VP, eye); bolt — удар молнии: f(расстояние м, сторона рад, сила 0…1) */
   const HOOK = { bolt: [], opaque: [], late: [], shadow: [], blend: [], glass: [], pre: [] };
   function renderFrame(dt) {
     const Q = QS[RD.q],
@@ -6129,8 +6130,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     cull(RD.VP, C.p, Q.view);
     fillInstances(VIS, C.p, Q.near, Q.small, Q.view);
     for (const f of HOOK.pre) f(dt);
-    /* тени от фар */
-    /* днём луч фар не виден — и тень от них не нужна */
+    /* тени от фар; днём их луч не виден — и тень от него не нужна */
     RD.shOn = Q.sh > 0 && RD.lampOn * ENV.lamp > 0.02;
     if (RD.shOn) {
       bind(UNIT.uSh, null);
@@ -6145,7 +6145,6 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       drawImp(p, RD.light.p);
       p = use(progFinish(PROGS.dstdi), RD.LM, RD.light.p);
       for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
-      for (const f of HOOK.shadow) f();
       gl.disable(gl.POLYGON_OFFSET_FILL);
       bind(UNIT.uSh, RD.shT);
     }
