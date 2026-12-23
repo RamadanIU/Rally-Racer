@@ -2029,6 +2029,8 @@ input[type='range'] {
     uDp: 13,
     uMir: 14,
     uDf: 16,
+    uSs: 17,
+    uSky: 18,
   };
   const PROGS = {};
   const GLHEAD = `#version 300 es
@@ -3512,13 +3514,427 @@ void main(){vec2 x=v;vec3 c;float h=0.;
     return hypot(px - bx * h, py - by * h, pz - bz * h) - lerp(ra, rb, h);
   };
   /* ═══════════════════════════════════════════════════════════════════════════
+   7а. ВРЕМЯ СУТОК И ПОГОДА: одно состояние ENV на весь мир
+   Север — −Z, восток — +X: старт смотрит на север, поэтому рассвет встаёт справа впереди, а закат ложится слева впереди.
+   Все яркости ниже — уже «в единицах кадра»: экспозиция заложена в них, и ночь с фарами, и полдень попадают в один диапазон.
+   ═══════════════════════════════════════════════════════════════════════════ */
+  /* cl — облачность, dk — насколько тучи тёмные, rn — дождь, fg — туман, wd — ветер, st — гроза; всё 0…1 */
+  const WX = {
+    clear: { cl: 0.16, dk: 0, rn: 0, fg: 0, wd: 0.22, st: 0 },
+    cloudy: { cl: 0.55, dk: 0.12, rn: 0, fg: 0.03, wd: 0.38, st: 0 },
+    overcast: { cl: 1, dk: 0.32, rn: 0, fg: 0.1, wd: 0.35, st: 0 },
+    rain: { cl: 1, dk: 0.5, rn: 0.6, fg: 0.24, wd: 0.5, st: 0 },
+    storm: { cl: 1, dk: 0.86, rn: 1, fg: 0.34, wd: 1, st: 1 },
+    fog: { cl: 0.8, dk: 0.1, rn: 0, fg: 1, wd: 0.05, st: 0 },
+  };
+  /* h — часы 0…24; rate — игровых часов за секунду; wx — к какой погоде идём, tau — за сколько секунд она меняется;
+     wet — насколько мокро всё вокруг, pud — насколько поднялась вода в лужах и колеях; wt — фаза ветра (накоплена, чтобы ветер
+     усиливался без рывков); flash — вспышка молнии 0…1, fd — направление на неё; el — высота солнца, градусы; day — 1 днём, 0 ночью;
+     lamp — насколько видны фары рядом с дневным светом; mist — прибавка дождя и тумана к дымке, на метр */
+  const ENV = {
+    h: 20.6,
+    rate: 0,
+    wx: 'clear',
+    tau: 14,
+    ...WX.clear,
+    wet: 0,
+    pud: 0,
+    wt: 0,
+    drift: [0.31, 0.12],
+    flash: 0,
+    fd: [0.3, 0.5, -0.8],
+    el: 0,
+    day: 1,
+    night: 0,
+    lamp: 1,
+    mist: 0,
+    sun: [0, 1, 0],
+    moon: [0, -1, 0],
+    pe: 1,
+    clA: [0.1, 0.1, 0.1],
+    clL: [0, 0, 0],
+    nb: [0, 0, 0],
+    e0: [0, 0, 0],
+    e1: [0, 0, 0],
+    key: '',
+    ver: 0,
+  };
+  /* ── Атмосфера: ослабление света (T) и многократное рассеяние (M) считаются один раз при загрузке.
+     Рэлей даёт синеву, аэрозоль — ореол у солнца, озон — синий час после заката. Длины в километрах ── */
+  const ATM = (() => {
+    const RG = 6360,
+      RT = 6460,
+      TW = 128,
+      TH = 32,
+      MW = 32,
+      MH = 12,
+      HM = sqrt(RT * RT - RG * RG),
+      BR = [0.005802, 0.013558, 0.0331],
+      BM = 0.003996,
+      AM = 0.0044,
+      BO = [0.00095, 0.0015, 0.0001],
+      T = new Float32Array(TW * TH * 4),
+      M = new Float32Array(MW * MH * 4),
+      O = [0, 0],
+      E = [0, 0, 0],
+      Q = [0, 0, 0],
+      W = [0, 0, 0];
+    const dens = h => {
+      const a = (O[0] = exp(-h / 8)),
+        b = (O[1] = exp(-h / 1.2)),
+        o = max(0, 1 - abs(h - 25) / 15);
+      for (let i = 0; i < 3; i++) E[i] = BR[i] * a + (BM + AM) * b + BO[i] * o;
+    };
+    const lut = (D, w, h, u, v, o) => {
+      u = clamp(u * w - 0.5, 0, w - 1.001);
+      v = clamp(v * h - 0.5, 0, h - 1.001);
+      const i = floor(u),
+        j = floor(v),
+        a = u - i,
+        b = v - j,
+        k = (j * w + i) * 4;
+      for (let c = 0; c < 3; c++)
+        o[c] = (D[k + c] * (1 - a) + D[k + 4 + c] * a) * (1 - b) + (D[k + w * 4 + c] * (1 - a) + D[k + w * 4 + 4 + c] * a) * b;
+      return o;
+    };
+    const trans = (r, mu, o) => {
+      const p = sqrt(max(0, r * r - RG * RG)),
+        d = max(0, -r * mu + sqrt(max(0, r * r * (mu * mu - 1) + RT * RT))),
+        a = RT - r;
+      return lut(T, TW, TH, (d - a) / (p + HM - a), p / HM, o);
+    };
+    /* какая доля солнечного диска видна из-за края Земли */
+    const above = (r, mu) => clamp((mu + sqrt(max(0, 1 - (RG / r) ** 2))) / 0.0095 + 0.5, 0, 1);
+    const ground = (r, mu) => {
+      const q = r * r * (mu * mu - 1) + RG * RG;
+      return mu < 0 && q > 0 ? -r * mu - sqrt(q) : -1;
+    };
+    const top = (r, mu) => -r * mu + sqrt(max(0, r * r * (mu * mu - 1) + RT * RT));
+    for (let j = 0; j < TH; j++)
+      for (let i = 0; i < TW; i++) {
+        const p = ((j + 0.5) / TH) * HM,
+          r = sqrt(p * p + RG * RG),
+          a = RT - r,
+          d = a + ((i + 0.5) / TW) * (p + HM - a),
+          mu = d < 1e-4 ? 1 : clamp((HM * HM - p * p - d * d) / (2 * r * d), -1, 1),
+          n = 36,
+          k = (j * TW + i) * 4;
+        let x = 0,
+          y = 0,
+          z = 0;
+        for (let s = 0; s < n; s++) {
+          const t = ((s + 0.5) / n) * d;
+          dens(sqrt(r * r + t * t + 2 * r * t * mu) - RG);
+          x += E[0];
+          y += E[1];
+          z += E[2];
+        }
+        T[k] = exp((-x * d) / n);
+        T[k + 1] = exp((-y * d) / n);
+        T[k + 2] = exp((-z * d) / n);
+        T[k + 3] = 1;
+      }
+    for (let j = 0; j < MH; j++)
+      for (let i = 0; i < MW; i++) {
+        const u = ((i + 0.5) / MW) * 2 - 1,
+          ms = u * abs(u),
+          ss = sqrt(max(0, 1 - ms * ms)),
+          r = RG + 0.01 + ((j + 0.5) / MH) ** 2 * (RT - RG - 0.02),
+          L = [0, 0, 0],
+          F = [0, 0, 0],
+          n = 11,
+          k = (j * MW + i) * 4;
+        for (let a = 0; a < 32; a++) {
+          const mu = 1 - (2 * ((a >> 3) + 0.5)) / 4,
+            cs = mu * ms + sqrt(1 - mu * mu) * ss * cos((((a & 7) + 0.5) / 8) * TAU),
+            g = ground(r, mu),
+            D = g > 0 ? g : top(r, mu),
+            t3 = [1, 1, 1];
+          let pt = 0;
+          for (let s = 0; s < n; s++) {
+            const e = ((s + 1) / n) ** 2 * D,
+              dt = e - pt,
+              t = pt + dt * 0.4,
+              R = sqrt(r * r + t * t + 2 * r * t * mu),
+              m2 = (r * ms + t * cs) / R,
+              v = above(R, m2);
+            pt = e;
+            dens(R - RG);
+            trans(R, m2, Q);
+            for (let c = 0; c < 3; c++) {
+              const sc = BR[c] * O[0] + BM * O[1],
+                x = exp(-E[c] * dt),
+                I = (t3[c] * sc * (1 - x)) / max(E[c], 1e-9);
+              L[c] += (Q[c] * v * I) / (4 * PI);
+              F[c] += I;
+              t3[c] *= x;
+            }
+          }
+          if (g > 0) {
+            const m2 = clamp((r * ms + g * cs) / RG, -1, 1);
+            trans(RG + 0.001, m2, Q);
+            for (let c = 0; c < 3; c++) L[c] += (t3[c] * Q[c] * above(RG + 0.001, m2) * max(0, m2) * 0.2) / PI;
+          }
+        }
+        for (let c = 0; c < 3; c++) M[k + c] = L[c] / 32 / (1 - F[c] / 32);
+        M[k + 3] = 1;
+      }
+    /* яркость неба в направлении d при светиле S; освещённость за атмосферой — единица */
+    const sky = (d, S, o, n = 16) => {
+      const r = RG + 0.2,
+        mu = max(d[1], 0),
+        D = top(r, mu),
+        cs = d[0] * S[0] + d[1] * S[1] + d[2] * S[2],
+        G = 0.8,
+        pr = 0.0596831 * (1 + cs * cs),
+        pm = (0.1193662 * (1 - G * G) * (1 + cs * cs)) / ((2 + G * G) * pow(1 + G * G - 2 * G * cs, 1.5)),
+        t3 = [1, 1, 1];
+      let pt = 0;
+      o[0] = o[1] = o[2] = 0;
+      for (let s = 0; s < n; s++) {
+        const e = ((s + 1) / n) ** 2 * D,
+          dt = e - pt,
+          t = pt + dt * 0.4,
+          R = sqrt(r * r + t * t + 2 * r * t * mu),
+          m2 = (r * S[1] + t * cs) / R,
+          v = above(R, m2);
+        pt = e;
+        dens(R - RG);
+        trans(R, m2, Q);
+        lut(M, MW, MH, 0.5 + 0.5 * sign(m2) * sqrt(abs(m2)), sqrt(max(0, (R - RG) / (RT - RG))), W);
+        for (let c = 0; c < 3; c++) {
+          const a = BR[c] * O[0],
+            b = BM * O[1],
+            x = exp(-E[c] * dt);
+          o[c] += (t3[c] * ((a * pr + b * pm) * Q[c] * v + (a + b) * W[c]) * (1 - x)) / max(E[c], 1e-9);
+          t3[c] *= x;
+        }
+      }
+      return o;
+    };
+    /* свет самого светила у земли */
+    const beam = (S, o) => {
+      const v = above(RG + 0.2, S[1]);
+      trans(RG + 0.2, S[1], o);
+      for (let c = 0; c < 3; c++) o[c] *= v;
+      return o;
+    };
+    return { T, M, TW, TH, MW, MH, sky, beam, tT: null, tM: null };
+  })();
+  /* светило на небе: широта 60°, конец лета; t — часовой угол в часах, dc — склонение */
+  const LAT = 60 * DEG;
+  function skyDir(t, dc) {
+    const H = ((t - 12) / 24) * TAU,
+      y = sin(LAT) * sin(dc) + cos(LAT) * cos(dc) * cos(H),
+      e = -cos(dc) * sin(H),
+      n = cos(LAT) * sin(dc) - sin(LAT) * cos(dc) * cos(H);
+    return vnorm([e, y, -n]);
+  }
+  /* опорные яркости по высоте солнца: k — какой средней яркости купола добивается экспозиция, l — насколько видны фары */
+  const EKEY = [
+    [-18, 0.018, 1],
+    [-12, 0.03, 1],
+    [-8, 0.062, 1],
+    [-5, 0.115, 0.78],
+    [-2, 0.2, 0.42],
+    [0, 0.28, 0.2],
+    [3, 0.37, 0.07],
+    [8, 0.46, 0.02],
+    [15, 0.52, 0.007],
+    [30, 0.58, 0.004],
+    [60, 0.6, 0.004],
+  ];
+  const ekey = (el, c) => {
+    let i = 0;
+    while (i < EKEY.length - 2 && el > EKEY[i + 1][0]) i++;
+    const a = EKEY[i],
+      b = EKEY[i + 1];
+    return lerp(a[c], b[c], smooth(a[0], b[0], el));
+  };
+  const lumi = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  /* 24 направления по куполу и окружению: по ним складывается рассеянный свет */
+  const DOME = [];
+  for (let i = 0; i < 24; i++) {
+    const y = 1 - (i + 0.5) / 12,
+      r = sqrt(1 - y * y),
+      a = i * 2.39996;
+    DOME.push([r * cos(a), y, r * sin(a)]);
+  }
+  const DOMC = DOME.map(() => [0, 0, 0]);
+  /* чистое небо для этого часа: дорогая часть, её хватает пересчитывать, когда часы сдвинулись на четверть минуты */
+  const BASE = { h: -9, avg: 0, ref: 1, el: 0, sb: [0, 0, 0], mb: [0, 0, 0], dome: DOMC.map(() => [0, 0, 0]) };
+  function skyBase() {
+    const E = ENV,
+      B = BASE;
+    if (abs(E.h - B.h) < 0.004) return;
+    B.h = E.h;
+    const S = (E.sun = skyDir(E.h, 12 * DEG)),
+      M = (E.moon = skyDir(E.h + 9.2, 9 * DEG));
+    E.el = B.el = Math.asin(S[1]) / DEG;
+    ATM.beam(S, B.sb);
+    ATM.beam(M, B.mb);
+    B.avg = 0;
+    for (let i = 0; i < 12; i++) B.avg += lumi(ATM.sky(DOME[i], S, B.dome[i])) / 12;
+    /* в сумерках экспозицию держит полоса зари, а не чёрный зенит */
+    B.ref = max(B.avg, 0.1 * lumi(ATM.sky(vnorm([S[0], 0.07, S[2]]), S, [0, 0, 0])), 6e-6);
+  }
+  /* Весь свет кадра из ENV: солнце или луна, рассеянный свет по направлениям, туман, фары, цвета облаков.
+     Пишет в RD (его читает use) и в сам ENV (его читает небо) */
+  function envLight() {
+    skyBase();
+    const E = ENV,
+      { el, sb, mb, dome } = BASE,
+      S = E.sun,
+      M = E.moon,
+      up = 12,
+      pe = (E.pe = ekey(el, 1) / BASE.ref),
+      night = (E.night = smooth(-4, -11, el)),
+      moon = night * smooth(-0.02, 0.16, M[1]) * 0.75,
+      dn = (E.day = smooth(-7, 3, el)),
+      /* солнце и небо одной яркости не бывают: доля прямого света подобрана под сцену, цвет чуть смягчён */
+      sl = lumi(sb),
+      warm = [1.2, 0.95, 0.62],
+      hide = 1 - smooth(0.62, 1, E.cl),
+      sun = [0, 1, 2].map(c => lerp(sb[c], sl * warm[c], 0.3) * pe * 0.143),
+      ml = [0, 1, 2].map(c => mb[c] * moon * [0.105, 0.135, 0.2][c]),
+      av = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      E.e0[c] = pe * (1 - 0.2 * E.dk);
+      E.e1[c] = 0.62 * moon * [0.8, 0.95, 1.2][c];
+      E.nb[c] = [0.0085, 0.0118, 0.0195][c] * night * (1 - 0.35 * E.cl);
+      for (let i = 0; i < up; i++) av[c] += dome[i][c] / up;
+    }
+    /* облака освещены солнцем сверху и небом со всех сторон; тёмные тучи пропускают мало */
+    const al = lumi(av);
+    for (let c = 0; c < 3; c++) {
+      const g = lerp(av[c], al, 0.55) * E.e0[c] * [0.96, 1, 1.05][c];
+      E.clA[c] = g * (1.35 - 0.95 * E.dk) + sun[c] * 0.06 * (1 - E.dk) + E.nb[c] * 1.5 + ml[c] * 0.12;
+      E.clL[c] = (sun[c] * 0.62 + ml[c] * 0.8) * (1 - 0.75 * E.dk);
+    }
+    /* рассеянный свет: каждое направление — чистое небо или облака, снизу — отсвет земли */
+    const cv = smooth(0.1, 0.95, E.cl),
+      A = RD.am,
+      gnd = [0, 0, 0],
+      day = el > -2.5,
+      main = day ? sun : ml,
+      D = day ? S : M;
+    A.fill(0);
+    for (let i = 0; i < up; i++)
+      for (let c = 0; c < 3; c++) {
+        DOMC[i][c] = lerp(dome[i][c] * E.e0[c] + E.nb[c] + E.e1[c] * 0.02, E.clA[c] * (0.7 + 0.5 * DOME[i][1]), cv);
+        gnd[c] += (2 * DOMC[i][c] * DOME[i][1]) / up;
+      }
+    for (let c = 0; c < 3; c++) gnd[c] = (gnd[c] + main[c] * hide * max(D[1], 0) * 0.55) * [0.2, 0.165, 0.115][c];
+    for (let i = 0; i < DOME.length; i++) {
+      const L = i < up ? DOMC[i] : gnd,
+        d = DOME[i];
+      for (let c = 0; c < 3; c++) {
+        A[c] += L[c] / 24;
+        for (let k = 0; k < 3; k++) A[3 + k * 3 + c] += (2 * L[c] * d[k]) / 24;
+      }
+    }
+    /* вспышка молнии заливает всё холодным светом */
+    const f = E.flash * E.flash;
+    for (let c = 0; c < 3; c++) {
+      A[c] += f * [0.5, 0.58, 0.78][c];
+      A[6 + c] += f * [0.3, 0.36, 0.5][c];
+      RD.sky[c] = max(A[c] + A[6 + c], 0);
+      RD.gnd[c] = max(A[c] - A[6 + c], 0.0004);
+      E.clA[c] += f * [0.9, 1.05, 1.4][c];
+    }
+    /* главный источник: солнце, после заката — луна, на миг вспышки — молния */
+    const bolt = f * 2.6 > lumi(main) * hide;
+    RD.sunD = bolt ? E.fd : vnorm([D[0], max(D[1], 0.03), D[2]]);
+    for (let c = 0; c < 3; c++) RD.sunC[c] = bolt ? f * [2.2, 2.6, 3.4][c] : main[c] * hide;
+    /* дымка: ночью тёмная и густая, как раньше; днём её цвет — небо у горизонта в той же стороне */
+    const damp = max(E.rn * 0.6, E.fg);
+    for (let c = 0; c < 3; c++) RD.fogC[c] = [0.01, 0.012, 0.0155][c] * (0.55 + 0.45 * smooth(-14, -7, el)) * (1 - dn) + f * [0.1, 0.12, 0.16][c];
+    /* mist — прибавка от дождя и тумана: она закрывает и небо */
+    E.mist = 0.0085 * damp * lerp(0.6, 1, dn) + 0.013 * E.fg ** 2.2;
+    RD.fogD = lerp(0.0115, 0.0013, dn) * (1 + 0.6 * E.cl * dn) + E.mist;
+    /* доля неба в дымке, густота слоя у земли (утром и вечером стелется туман), 1/высота слоя, резкость конца видимости */
+    RD.fg[0] = lerp(0.1, 0.92, dn) * (1 - 0.3 * E.fg);
+    RD.fg[1] = 0.0035 * smooth(9, 1, abs(el - 2)) * (1 - E.wd) + 0.02 * E.fg ** 2;
+    RD.fg[2] = 0.32;
+    RD.fg[3] = lerp(1, 0.35, dn);
+    /* лес в отражениях: хвоя в рассеянном свете */
+    for (let c = 0; c < 3; c++) RD.wood[c] = RD.fogC[c] * 0.55 + RD.sky[c] * [0.1, 0.12, 0.077][c] * dn;
+    /* тень облаков на земле: сдвиг рисунка, порог, сила */
+    RD.cs[0] = E.drift[0];
+    RD.cs[1] = E.drift[1];
+    RD.cs[2] = lerp(0.74, 0.4, E.cl);
+    RD.cs[3] = smooth(0.12, 0.3, E.cl) * 0.85;
+    /* в ненастье фары заметнее: смотрим по таблице на солнце пониже */
+    E.lamp = ekey(el - 5 * E.dk - 4 * E.cl * smooth(-6, 6, el) - 3 * E.fg, 2);
+    E.ver++;
+  }
+  /* ── Молния: удар в стороне az на расстоянии d, м. Вспышка — несколько коротких разрядов подряд.
+     Каждый удар зовёт HOOK.bolt(d, az, k): гром звучит с опозданием d/340 с, небо рисует канал разряда ── */
+  const LTN = { next: 5, t: 9, d: 3000, az: 0, k: 0, seed: 0, s: [] };
+  function strike(d = 500 + 5500 * rnd0(), az = rnd0() * TAU) {
+    const L = LTN;
+    L.t = 0;
+    L.d = d;
+    L.az = az;
+    L.k = clamp(1.25 - d / 5200, 0.22, 1);
+    L.seed = rnd0();
+    L.s.length = 0;
+    /* разряды: время, сила, скорость угасания */
+    for (let i = 0, t = 0, n = 2 + ((rnd0() * 3.4) | 0); i < n; i++) {
+      L.s.push([t, i ? 0.35 + 0.6 * rnd0() : 0.85, 9 + 14 * rnd0()]);
+      t += 0.045 + 0.16 * rnd0();
+    }
+    ENV.fd = vnorm([sin(az), 0.42, -cos(az)]);
+    for (const f of HOOK.bolt) f(d, az, L.k);
+  }
+  function flashStep(dt) {
+    const L = LTN,
+      E = ENV;
+    L.t += dt;
+    if (E.st > 0.3 && (L.next -= dt * E.st) < 0) {
+      strike();
+      L.next = 3.5 + 13 * rnd0() ** 1.6;
+    }
+    let f = 0;
+    if (L.t < 1.6) for (const [t, k, w] of L.s) if (L.t >= t) f += k * exp(-(L.t - t) * w);
+    E.flash = min(f, 1) * L.k;
+  }
+  /* один шаг времени и погоды; snap — сразу поставить выбранную погоду */
+  function envStep(dt, snap) {
+    const E = ENV,
+      W = WX[E.wx] || WX.clear,
+      k = snap ? 1 : 1 - exp((-dt * 2.2) / E.tau);
+    E.h = (E.h + E.rate * dt + 24) % 24;
+    for (const n in W) E[n] = snap ? W[n] : abs(W[n] - E[n]) < 1e-4 ? W[n] : lerp(E[n], W[n], k);
+    if (snap) {
+      E.wet = smooth(0, 0.35, E.rn);
+      E.pud = E.rn;
+    }
+    /* промокает за десятки секунд, сохнет минутами: на солнце быстрее */
+    E.wet = sat(E.wet + dt * (E.rn > 0.02 ? 0.035 + 0.11 * E.rn : -0.0045 * (1 + 2 * E.day * (1 - E.cl))));
+    E.pud = sat(E.pud + dt * (E.rn > 0.02 ? 0.022 * E.rn * (E.pud < E.rn ? 1 : 0) - (E.pud > E.rn ? 0.004 : 0) : -0.0035));
+    const v = (0.35 + 1.6 * E.wd) * dt;
+    E.wt += v;
+    E.drift[0] += v * 0.0011;
+    E.drift[1] += v * 0.0006;
+    flashStep(dt);
+    envLight();
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════════════
    8. ШЕЙДЕРЫ МИРА. Общий свет: фары с маской и тенью, стоп-сигналы, сумерки
    ═══════════════════════════════════════════════════════════════════════════ */
   const GL_LIGHT = `
 uniform vec3 uEye;uniform float uT,uFr;
 uniform mat4 uLM;uniform vec3 uLP,uLD,uLC;uniform vec2 uShS;
-uniform highp sampler2DShadow uSh;uniform sampler2D uCk,uNz;
-uniform vec3 uSkyA,uGndA,uFogC;uniform float uFogD;
+uniform highp sampler2DShadow uSh;uniform sampler2D uCk,uNz,uSky;
+/* uSkyA, uGndA — рассеянный свет сверху и снизу; uAm — он же по направлениям (постоянная часть и три оси);
+   uSunD, uSunC — солнце, ночью луна; uWood — лес в отражениях. uFg: доля неба в дымке, густота слоя у земли, 1/его высота, резкость дали.
+   uCs — тень облаков: сдвиг, порог, сила. uWx: сырость, дождь, ветер, вода в лужах */
+uniform vec3 uSkyA,uGndA,uFogC,uAm[4],uSunD,uSunC,uWood;uniform float uFogD;uniform vec4 uFg,uCs,uWx;
+#ifdef SUNSH
+uniform highp sampler2DArrayShadow uSs;uniform mat4 uSM[SUNSH];uniform vec3 uSb;uniform vec2 uSk;
+#endif
 uniform vec4 uPP[2];uniform vec3 uPC[2],uPD;
 uniform mat4 uCarI;uniform float uCarS,uGy;uniform vec2 uRd;
 vec3 gL;
@@ -3535,6 +3951,30 @@ vec3 lamp(vec3 P,vec3 N){
 #endif
   }}
  return uLC*I*s/(r2+1.5);}
+/* доля света солнца в точке: каскады теней и плывущие тени облаков. gS — сколько света солнца пришло в последнюю точку lit */
+vec3 gS;
+float sunMap(vec3 P,vec3 N){
+#ifdef SUNSH
+ if(uSk.y<.5)return .62;
+ for(int c=0;c<SUNSH;c++){vec3 q=(uSM[c]*vec4(P+(N*.9+uSunD*.7)*uSb[c]*1.6,1.)).xyz;float e=max(abs(q.x),abs(q.y));if(e>.96||q.z>1.)continue;
+  vec3 t=q*.5+.5;
+#ifdef SUNV
+  float s=texture(uSs,vec4(t.xy,float(c),t.z));
+#else
+  float a=ign(gl_FragCoord.xy+uFr*5.588)*6.283,r=uSk.x*(c==0?2.2:1.5);vec2 u=vec2(cos(a),sin(a))*r,w=vec2(-u.y,u.x)*.55;
+  float s=.25*(texture(uSs,vec4(t.xy+u,float(c),t.z))+texture(uSs,vec4(t.xy-u,float(c),t.z))+texture(uSs,vec4(t.xy+w,float(c),t.z))+texture(uSs,vec4(t.xy-w,float(c),t.z)));
+#endif
+  return c==SUNSH-1?mix(s,.5,smoothstep(.75,.96,e)):s;}
+ return .5;
+#else
+ return .55;
+#endif
+}
+float cloudSh(vec3 P){return 1.-uCs.w*smoothstep(uCs.z-.10,uCs.z+.10,textureLod(uNz,(P.xz+uSunD.xz/max(uSunD.y,.2)*500.)*.00032+uCs.xy,0.).r);}
+float sunVis(vec3 P,vec3 N){return sunMap(P,N)*(uCs.w>0.?cloudSh(P):1.);}
+vec3 amb(vec3 N){return max(uAm[0]+uAm[1]*N.x+uAm[2]*N.y+uAm[3]*N.z,vec3(0.));}
+/* небо в направлении d из панорамы, l — уровень размытия */
+vec3 skyR(vec3 d,float l){d.y=max(d.y,0.);vec2 p=d.xz/(abs(d.x)+d.y+abs(d.z));return textureLod(uSky,vec2(p.x+p.y,p.x-p.y)*.5+.5,l).rgb;}
 vec3 points(vec3 P,vec3 N){
  vec3 d=uPP[0].xyz-P;float r2=dot(d,d);vec3 l=d*inversesqrt(r2);vec3 s=uPC[0]*max(dot(N,l)*.75+.25,0.)*smoothstep(-.15,.7,dot(-l,uPD))/(r2+.35);
  d=uPP[1].xyz-P;r2=dot(d,d);l=d*inversesqrt(r2);return s+uPC[1]*max(dot(N,l)*.9+.1,0.)/(r2+2.);}
@@ -3547,18 +3987,112 @@ float carAO(vec3 P){vec3 q=(uCarI*vec4(P,1.)).xyz;if(uCarS<.01||abs(q.x)>2.6||ab
 vec3 env(vec3 P,vec3 R,float rough){
  float rl=dot(R.xz,vec2(-uRd.y,uRd.x)),ra=dot(R.xz,uRd),t=8.5/max(abs(rl),.06),h=P.y-uGy+R.y*t,al=dot(P.xz,uRd)+ra*t,sd=rl>0.?.31:.77;
  float n=texture(uNz,vec2(al*.0105,sd)).r*.7+texture(uNz,vec2(al*.047,sd+.2)).g*.3,top=8.+16.*n,b=1.5+rough*14.+t*.05;
- float sk=smoothstep(-b,b,h-top);vec3 sky=uSkyA*(1.15+.9*max(R.y,0.))*(.85+.3*texture(uNz,R.xz*.15+.4).r);
- vec3 wood=uFogC*.55*(.35+1.1*texture(uNz,vec2(al*.09,h*.03)).g);vec3 c=mix(wood,sky,sk*smoothstep(-.02,.10,R.y));
- if(R.y<0.){float q=(P.y-uGy)/max(-R.y,.03);vec3 G=P+R*min(q,60.);vec3 E=lamp(G,vec3(0,1,0));c=mix(c,vec3(.30,.235,.17)*(E*.42+uSkyA*.5),smoothstep(.0,-.08,R.y));}
+ float sk=smoothstep(-b,b,h-top);vec3 sky=skyR(R,rough*6.)*1.3;
+ vec3 wood=uWood*(.35+1.1*texture(uNz,vec2(al*.09,h*.03)).g);vec3 c=mix(wood,sky,sk*smoothstep(-.02,.10,R.y));
+ if(R.y<0.){float q=(P.y-uGy)/max(-R.y,.03);vec3 G=P+R*min(q,60.);vec3 E=lamp(G,vec3(0,1,0));c=mix(c,vec3(.30,.235,.17)*(E*.42+uSkyA*.5+uSunC*max(uSunD.y,0.)*.35),smoothstep(.0,-.08,R.y));}
  return c;}
-vec3 fog(vec3 c,vec3 P){float d=distance(P,uEye);return mix(uFogC,c,exp(-d*uFogD-pow(d*uFogD*.75,3.)));}
+/* дымка: ровная по всему лесу и слой у земли; днём её цвет — небо у горизонта в той же стороне */
+vec3 fogK(vec3 D){float m=max(dot(D,uSunD),0.);return uFogC+(skyR(vec3(D.x,max(D.y,0.)*.5+.05,D.z),4.)+uSunC*(m*m*.018+pow(m,14.)*.11))*uFg.x;}
+float fogT(vec3 P){vec3 D=P-uEye;float d=length(D),x=d*uFogD,a=max((uEye.y-uGy)*uFg.z,-2.),b=max((P.y-uGy)*uFg.z,-2.),h=b-a;
+ return exp(-x-uFg.w*pow(x*.75,3.)-uFg.y*d*(abs(h)>.01?(exp(-a)-exp(-b))/h:exp(-a)));}
+vec3 fog(vec3 c,vec3 P){return mix(fogK(normalize(P-uEye)),c,fogT(P));}
+/* доля рассеянного света и блик одного источника */
+vec2 bl(vec3 N,vec3 V,vec3 L,float rough,float f0,float nv,float ls,float wr){
+ float nl=dot(N,L),m=max((nl+wr)/(1.+wr),0.),nh=max(dot(N,normalize(L+V)),0.),a=rough*rough,a2=a*a,q=nh*nh*(a2-1.)+1.,k=a*.5,F=f0+(1.-f0)*pow(1.-max(dot(normalize(L+V),V),0.),5.),n=max(nl,0.);
+ return vec2(mix(m,1.1*m/(m+nv+.02),ls),F*n*a2/(q*q+1e-6)*.25/((n*(1.-k)+k)*(nv*(1.-k)+k)));}
 /* рассеянный + блик; ls — доля «лунного» рассеяния шероховатых поверхностей, wr — мягкость терминатора */
 vec3 lit(vec3 P,vec3 N,vec3 V,vec3 alb,float rough,float f0,float ao,float ls,float wr){
- vec3 E=lamp(P,N);float nl=dot(N,gL),nv=max(dot(N,V),.03),m=max((nl+wr)/(1.+wr),0.),df=mix(m,1.1*m/(m+nv+.02),ls);
- vec3 c=alb*(E*df*mix(1.,ao,.6)+points(P,N)*ao+mix(uGndA,uSkyA,N.y*.5+.5)*ao);
- vec3 H=normalize(gL+V);float nh=max(dot(N,H),0.),a=rough*rough,a2=a*a,q=nh*nh*(a2-1.)+1.,k=a*.5,F=f0+(1.-f0)*pow(1.-max(dot(H,V),0.),5.);
- float nll=max(nl,0.);c+=E*F*nll*a2/(q*q+1e-6)*.25/((nll*(1.-k)+k)*(nv*(1.-k)+k));return c;}
+ vec3 E=lamp(P,N);float nv=max(dot(N,V),.03),aw=mix(1.,ao,.6);vec2 b=bl(N,V,gL,rough,f0,nv,ls,wr);
+ vec3 c=alb*(E*b.x*aw+points(P,N)*ao+amb(N)*ao)+E*b.y;gS=vec3(0.);
+ if(uSunC.g>0.){gS=uSunC*sunVis(P,N);b=bl(N,V,uSunD,rough,f0,nv,ls,wr);c+=gS*(alb*b.x*aw+b.y);}return c;}
 `;
+  /* ── НЕБО: атмосфера → панорама для отражений и дымки → небо в кадре ── */
+  /* Рассеяние на луче из глаза: по горизонтали азимут, по вертикали корень из высоты — у горизонта точек больше.
+     Два светила: солнце и луна. uS — направления, uE — их сила в единицах кадра, uNb — ночной фон */
+  const FS_ATM = `in vec2 v;uniform sampler2D uT0,uT1;uniform vec3 uS[2],uE[2],uNb;out vec4 o;
+const float RG=6360.,RT=6460.,HM=1132.254;const vec3 BR=vec3(.005802,.013558,.0331),BO=vec3(.00095,.0015,.0001);const float BM=.003996,AM=.0044;
+vec3 tr(float r,float m){float p=sqrt(max(0.,r*r-RG*RG)),d=max(0.,-r*m+sqrt(max(0.,r*r*(m*m-1.)+RT*RT))),a=RT-r;return texture(uT0,vec2((d-a)/(p+HM-a),p/HM)).rgb;}
+float ab(float r,float m){float q=RG/r;return clamp((m+sqrt(max(0.,1.-q*q)))/.0095+.5,0.,1.);}
+void main(){float e=v.y*v.y*1.570796,a=(v.x-.5)*6.283185,ce=cos(e);vec3 d=vec3(sin(a)*ce,sin(e),-cos(a)*ce),L=vec3(0.);float r=RG+.2,D=-r*d.y+sqrt(max(0.,r*r*(d.y*d.y-1.)+RT*RT));
+ for(int k=0;k<2;k++){if(uE[k].g<=0.)continue;vec3 S=uS[k],T=vec3(1.),s=vec3(0.);float c=dot(d,S),pr=.0596831*(1.+c*c),pm=.0429719*(1.+c*c)/(2.64*pow(1.64-1.6*c,1.5)),pt=0.;
+  for(int i=0;i<20;i++){float x=float(i+1)/20.;x*=x*D;float dt=x-pt,t=pt+dt*.4;pt=x;float R=sqrt(r*r+t*t+2.*r*t*d.y),m=(r*S.y+t*c)/R,h=R-RG,ra=exp(-h/8.),mi=exp(-h/1.2);
+   vec3 E=BR*ra+(BM+AM)*mi+BO*max(0.,1.-abs(h-25.)/15.),q=(BR*ra*pr+BM*mi*pm)*tr(R,m)*ab(R,m)+(BR*ra+BM*mi)*texture(uT1,vec2(.5+.5*sign(m)*sqrt(abs(m)),sqrt(max(h,0.)/(RT-RG)))).rgb,X=exp(-E*dt);
+   s+=T*q*(1.-X)/E;T*=X;}
+  L+=s*uE[k];}
+ o=vec4(L+uNb*(1.+.5*exp(-e*5.)),1.);}`;
+  /* Общее для панорамы и неба в кадре. uCl: облачность, тёмность, ветер-сдвиг xy; clA — цвет в тени, clL — на солнце */
+  const GL_SKY = `uniform sampler2D uT0;uniform vec4 uCl;uniform vec3 uClA,uClL;
+vec3 atm(vec3 d){return textureLod(uT0,vec2(atan(d.x,-d.z)*.1591549+.5,sqrt(asin(clamp(d.y,0.,1.))*.63662)),0.).rgb;}
+float cld(vec2 q){return texture(uNz,q).r*.55+texture(uNz,q*2.7+.31).g*.28+texture(uNz,q*7.3+.7).r*.17;}
+/* цвет и плотность облаков в направлении d */
+vec4 clouds(vec3 d){float y=max(d.y,0.)+.09;vec2 q=d.xz/y*.055+uCl.zw;float n=cld(q),th=mix(.70,.14,uCl.x),a=smoothstep(th,th+.16,n);
+ float l=cld(q+uSunD.xz/max(uSunD.y,.2)*.014),sh=clamp((n-l)*3.5+.55,0.,1.),mu=max(dot(d,uSunD),0.);
+ vec3 c=uClA*(.70+.5*d.y)*mix(1.,.62+.76*smoothstep(.25,.75,texture(uNz,q*.6+.13).g),.55+.45*uCl.y)+uClL*(sh*(1.-.5*a)+pow(mu,24.)*(1.-a)*2.5);
+ return vec4(c,a*smoothstep(0.,.05,d.y+.01));}
+vec3 skyc(vec3 d,out float tr){vec3 c=atm(d);vec4 k=clouds(d);tr=1.-k.a;return mix(c,k.rgb,k.a);}
+`;
+  /* Панорама верхней полусферы (октаэдр): её берут отражения и дымка, шероховатость — уровнем мип */
+  const FS_PANO =
+    `uniform vec3 uSunD;uniform sampler2D uNz;` +
+    GL_SKY +
+    `in vec2 v;out vec4 o;void main(){vec2 e=v*2.-1.,p=vec2(e.x+e.y,e.x-e.y)*.5;vec3 d=normalize(vec3(p.x,max(1.-abs(p.x)-abs(p.y),0.),p.y));float t;vec3 c=skyc(d,t);o=vec4(c,t);}`;
+  const SKYR = { t: null, f: null, atm: null, af: null, key: '', n: 0 };
+  function initSky(q) {
+    const f32 = (w, h, D) => {
+      const t = tex2(w, h, gl.RGBA16F, { clamp: 1 });
+      gl.activeTexture(gl.TEXTURE15);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, D);
+      return t;
+    };
+    ATM.tT = f32(ATM.TW, ATM.TH, ATM.T);
+    ATM.tM = f32(ATM.MW, ATM.MH, ATM.M);
+    SKYR.atm = tex2(q ? 256 : 192, q ? 128 : 96, HDR, { clamp: 1, clampS: gl.REPEAT });
+    SKYR.af = fbo([SKYR.atm]);
+    const s = [128, 256, 256][q];
+    SKYR.t = tex2(s, s, HDR, { clamp: 1, mip: 1 });
+    SKYR.f = fbo([SKYR.t]);
+  }
+  const skyUni = p => {
+    const E = ENV;
+    bind(UNIT.uT0, SKYR.atm);
+    u4(p, 'uCl', E.cl, E.dk, E.drift[0], E.drift[1]);
+    u3(p, 'uClA', E.clA);
+    u3(p, 'uClL', E.clL);
+  };
+  function skyPass() {
+    const E = ENV,
+      S = SKYR;
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    const key = [E.h.toFixed(3), E.dk.toFixed(2), E.cl.toFixed(2)].join();
+    if (S.key !== key) {
+      S.key = key;
+      S.n = 0;
+      target(S.af);
+      const p = progFinish(PROGS.atm);
+      gl.useProgram(p.h);
+      bind(UNIT.uT0, ATM.tT);
+      bind(UNIT.uT1, ATM.tM);
+      gl.uniform3fv(p.u.uS, [...E.sun, ...E.moon]);
+      gl.uniform3fv(p.u.uE, [...E.e0, ...E.e1]);
+      u3(p, 'uNb', E.nb);
+      tri();
+    }
+    /* облака плывут медленно: отражениям хватает нового снимка раз в несколько кадров */
+    if (S.n > 0 && E.flash < 0.01 && !RD.first) return void S.n--;
+    S.n = 6;
+    bind(UNIT.uSky, null);
+    target(S.f);
+    const p = progFinish(PROGS.pano);
+    gl.useProgram(p.h);
+    bind(UNIT.uNz, SYN.noise);
+    u3(p, 'uSunD', RD.sunD);
+    skyUni(p);
+    tri();
+    bind(UNIT.uSky, S.t);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   /* ── Земля ── */
   const VS_GROUND = `in vec3 aP;in vec3 aN;in vec2 aU;in vec4 aC;uniform mat4 uVP;out vec3 P,N0;out vec2 sd;out vec4 C;
 void main(){P=aP;N0=aN;sd=aU;C=aC;gl_Position=uVP*vec4(aP,1.);}`;
@@ -3649,7 +4183,7 @@ void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;float fw=fd;
  vec3 p1=dFdx(P),p2=dFdy(P);vec2 t1=dFdx(uv),t2=dFdy(uv);vec3 T=p1*t2.y-p2*t1.y,Bt=p2*t1.x-p1*t2.x;float il=inversesqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-14));
  vec3 V=normalize(uEye-P),n0=normalize(N),n=normalize(n0+(T*m.x+Bt*m.y)*il*(bark?1.1:.8));float ao=tc.a*b.z;
  vec3 c;if(bark)c=lit(P,n,V,alb,.85,.03,ao,.35,.05);
- else{c=lit(P,n,V,alb,.52,.035,ao,.25,.45);c+=alb*vec3(1.1,1.25,.6)*lamp(P,n0)*max(-dot(n,gL),0.)*.4*ao;}
+ else{c=lit(P,n,V,alb,.52,.035,ao,.25,.45);c+=alb*vec3(1.1,1.25,.6)*(lamp(P,n0)*max(-dot(n,gL),0.)*.4+gS*(max(-dot(n,uSunD),0.)*.55+pow(max(-dot(V,uSunD),0.),6.)*.35))*ao;}
  o=vec4(fog(c,P),0.);}`;
   /* ── Дальние деревья: плоский снимок модели с нормалями ── */
   const VS_IMP = `in vec4 aI,aJ;uniform mat4 uVP;uniform vec3 uFace;uniform vec4 uCell[16];uniform vec2 uCw;out vec3 P,Rt,Fw;out vec2 uv;flat out float fd,tn,mr,am;
@@ -3675,17 +4209,21 @@ void main(){float ya=aJ.x*6.283,s=(.55+.9*aJ.y);vec3 b=aI.xyz;float dst=distance
  cl=mix(grn,dry,smoothstep(.25,.75,aJ.z+fract(id*.43)*.35))*(.75+.65*t);ao=(.45+.55*t);gl_Position=uVP*vec4(P,1.);}`;
   const FS_GRASS =
     GL_LIGHT +
-    `in vec3 P,N,cl;in float ao;out vec4 o;void main(){vec3 V=normalize(uEye-P),n=normalize(N);if(!gl_FrontFacing)n.xz=-n.xz;o=vec4(fog(lit(P,n,V,cl,.55,.03,ao*carAO(P),.35,.5),P),0.);}`;
-  /* ── Небо: поздние сумерки, облака, далёкая кромка леса ── */
+    `in vec3 P,N,cl;in float ao;out vec4 o;void main(){vec3 V=normalize(uEye-P),n=normalize(N);if(!gl_FrontFacing)n.xz=-n.xz;vec3 c=lit(P,n,V,cl,.55,.03,ao*carAO(P),.35,.5);c+=cl*vec3(1.1,1.2,.6)*gS*(max(-dot(n,uSunD),0.)*.5+pow(max(-dot(V,uSunD),0.),6.)*.4)*ao;o=vec4(fog(c,P),0.);}`;
+  /* ── Небо в кадре: атмосфера, облака, солнце и луна, далёкая кромка леса ── */
   const FS_SKY =
     GL_LIGHT +
-    `in vec2 v;uniform mat4 uIVP;out vec4 o;
-void main(){vec4 f=uIVP*vec4(v*2.-1.,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye);float y=d.y;
- vec3 c=mix(uSkyA*.98+vec3(.012,.010,.006),uSkyA*.42,smoothstep(.0,.65,y));
- float gl=max(dot(normalize(d.xz+1e-5),normalize(vec2(-.8,-.45))),0.);c+=vec3(.10,.052,.022)*pow(gl,3.)*exp(-max(y,0.)*6.)*.9;
- vec2 q=d.xz/(max(y,.02)+.16);float n=texture(uNz,q*.045+uT*.0006).r*.6+texture(uNz,q*.13-uT*.0009).g*.4;c*=.62+.85*smoothstep(.3,.72,n);
- float az=atan(d.x,-d.z)*.159155;for(int i=0;i<3;i++){float k=float(i),t=.105-.028*k+.030*texture(uNz,vec2(az*(3.+k*2.),.13+k*.31)).r+.034*texture(uNz,vec2(az*(23.+k*9.),.57+k*.2)).a;c=mix(uFogC*(.30+.25*(2.-k)),c,smoothstep(t-.004,t+.004,y+.02));}
- c=mix(c,uFogC*.6,smoothstep(.05,-.06,y));o=vec4(c,0.);}`;
+    GL_SKY +
+    `in vec2 v;uniform mat4 uIVP;uniform vec3 uSunA,uMoonA;uniform vec4 uDsc;out vec4 o;
+void main(){vec4 f=uIVP*vec4(v*2.-1.,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye);float y=d.y,tr;
+ vec3 c=skyc(d,tr);
+ /* диски светил: 0,53°; яркость уходит в bloom. uDsc — яркость солнца и луны, толща тумана над головой; uSunA и uMoonA — направления */
+ float a=length(d-uSunA),m=length(d-uMoonA);c+=(uSunC+vec3(.2,.1,.03)*uDsc.x)*uDsc.x*(smoothstep(.0062,.0052,a)*22.+exp(-a*26.)*.35)*tr*tr;
+ c+=vec3(.80,.88,1.)*uDsc.y*(smoothstep(.0085,.0078,m)*(.55+.9*texture(uNz,(d.xz-uMoonA.xz)*21.+.4).r)+exp(-m*30.)*.05)*tr*tr;
+ /* три дальние кромки леса, каждая светлее от дымки */
+ float az=atan(d.x,-d.z)*.159155;vec3 fk=fogK(d);for(int i=0;i<3;i++){float k=float(i),t=.105-.028*k+.030*texture(uNz,vec2(az*(3.+k*2.),.13+k*.31)).r+.034*texture(uNz,vec2(az*(23.+k*9.),.57+k*.2)).a;
+  vec3 w=mix(uFogC*(.30+.25*(2.-k)),mix(uSkyA*vec3(.05,.062,.035),fk,.80-.17*k),1.-uFg.w);c=mix(w,c,smoothstep(t-.004,t+.004,y+.02));}
+ c=mix(c,mix(uFogC*.6,fk*.6,1.-uFg.w),smoothstep(.05,-.06,y));c=mix(fk,c,exp(-uDsc.z/max(y+.05,.05)));o=vec4(c,0.);}`;
   /* ── Тени: только глубина ── */
   const FS_DEPTH_VEG = `in vec3 P,N;in vec2 uv;in vec4 tc;flat in float fd;uniform sampler2D uVa;void main(){if(uv.x>.28&&texture(uVa,uv).a<.4)discard;}`;
   const FS_DEPTH_IMP = `in vec3 P,Rt,Fw;in vec2 uv;flat in float fd,tn,mr,am;uniform sampler2D uT0;void main(){if(texture(uT0,uv).a<.4)discard;}`;
@@ -5113,22 +5651,22 @@ void main(){vec4 c=texture(uT0,v);if(c.a>.5){o=c;return;}float d=texture(uDp,v).
  s+=a+b+c+d;s/=8.;if(uK>0.)s=min(s,vec3(uK));o=vec4(s,1.);}`;
   const FS_UP = `in vec2 v;uniform sampler2D uT0;uniform vec2 uPx;uniform float uK;out vec4 o;void main(){vec2 h=uPx;vec3 s=texture(uT0,v+vec2(-h.x*2.,0.)).rgb+texture(uT0,v+vec2(h.x*2.,0.)).rgb+texture(uT0,v+vec2(0.,h.y*2.)).rgb+texture(uT0,v-vec2(0.,h.y*2.)).rgb;
  s+=2.*(texture(uT0,v+h).rgb+texture(uT0,v-h).rgb+texture(uT0,v+vec2(h.x,-h.y)).rgb+texture(uT0,v+vec2(-h.x,h.y)).rgb);o=vec4(s/12.*uK,1.);}`;
-  const FS_FINAL = `in vec2 v;uniform sampler2D uT0,uT1;uniform vec2 uPx;uniform vec4 uG;uniform float uFr,uAsp,uFade;out vec4 o;
+  const FS_FINAL = `in vec2 v;uniform sampler2D uT0,uT1;uniform vec2 uPx;uniform vec4 uG;uniform float uFr,uAsp,uFade,uNt;out vec4 o;
 vec3 aces(vec3 c){c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
 vec3 k(vec3 c){return c/(1.+c);}
 void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*r2*.0016;vec3 c=texture(uT0,v).rgb;c.r=texture(uT0,v+ca).r;c.b=texture(uT0,v-ca).b;
  /* лёгкая резкость после TAA */
  vec3 n=k(texture(uT0,v+vec2(uPx.x,0.)).rgb)+k(texture(uT0,v-vec2(uPx.x,0.)).rgb)+k(texture(uT0,v+vec2(0.,uPx.y)).rgb)+k(texture(uT0,v-vec2(0.,uPx.y)).rgb);vec3 q=k(c),z=clamp(q+(q-n*.25)*uG.w,0.,.995);c=z/(1.-z);
  c=mix(c,texture(uT1,v).rgb,uG.y);c*=uG.x*(1.-uG.z*smoothstep(.10,1.05,r2));
- c=aces(c*1.35);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,.90);c=mix(c,c*vec3(.94,1.0,1.08),(1.-smoothstep(0.,.32,l))*.7);
+ c=aces(c*1.35);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,mix(1.02,.90,uNt));c=mix(c,c*vec3(.94,1.0,1.08),(1.-smoothstep(0.,.32,l))*mix(.35,.7,uNt));
  c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
- float g=fract(sin(dot(gl_FragCoord.xy+mod(uFr,64.)*vec2(7.13,3.77),vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*(.012+.022*(1.-l)*smoothstep(0.,.08,l));o=vec4(c*uFade,1.);}`;
+ float g=fract(sin(dot(gl_FragCoord.xy+mod(uFr,64.)*vec2(7.13,3.77),vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*(.012+.022*(1.-l)*smoothstep(0.,.08,l))*mix(.55,1.,uNt);o=vec4(c*uFade,1.);}`;
 
   /* уровни качества */
   const QS = [
-    { name: 'Низкое', res: 0.62, dpr: 1.5, sh: 0, near: 20, view: 150, grass: 30, small: 42, vol: 5, mb: 5, mir: 0, wn: 10 },
-    { name: 'Среднее', res: 0.74, dpr: 1.75, sh: 1024, near: 27, view: 190, grass: 42, small: 60, vol: 8, mb: 7, mir: 3, wn: 16 },
-    { name: 'Высокое', res: 0.92, dpr: 2, sh: 1536, near: 38, view: 240, grass: 58, small: 80, vol: 12, mb: 10, mir: 2, wn: 26 },
+    { name: 'Низкое', res: 0.62, dpr: 1.5, sh: 0, near: 20, view: 150, grass: 30, small: 42, vol: 5, mb: 5, mir: 0, wn: 10, ss: 1024 },
+    { name: 'Среднее', res: 0.74, dpr: 1.75, sh: 1024, near: 27, view: 190, grass: 42, small: 60, vol: 8, mb: 7, mir: 3, wn: 16, ss: 1536 },
+    { name: 'Высокое', res: 0.92, dpr: 2, sh: 1536, near: 38, view: 240, grass: 58, small: 80, vol: 12, mb: 10, mir: 2, wn: 26, ss: 2048 },
   ];
   const RD = {
     q: 1,
@@ -5149,10 +5687,18 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     carI: M4.id(),
     carM: M4.id(),
     pcarM: M4.id(),
+    /* свет кадра: эти поля каждый шаг заполняет envLight (раздел 7а) */
     sky: [0.066, 0.078, 0.102],
     gnd: [0.024, 0.02, 0.015],
+    am: new Float32Array(12),
+    sunD: [0, 1, 0],
+    sunC: [0, 0, 0],
+    sunSh: false,
+    wood: [0.005, 0.006, 0.008],
     fogC: [0.01, 0.012, 0.0155],
     fogD: 0.0115,
+    fg: [0.1, 0, 0.32, 1],
+    cs: [0, 0, 1, 0],
     lampOn: 1,
     exp: 1.25,
     tail: 0,
@@ -5163,17 +5709,19 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     stats: {},
   };
   function compileAll(q) {
-    const sh = QS[q].sh ? 'SHADOW ' : '',
+    const sh = (QS[q].sh ? 'SHADOW ' : '') + `SUNSH=${SCAS[q].length} `,
       low = q ? '' : 'LOWQ ';
     synthPrograms();
     prog('sprite', VS_SPRITE, FS_SPRITE);
     prog('bark', VS_FULL, FS_BARK);
     prog('impBake', VS_VEG, FS_IMPB);
     prog('ground', VS_GROUND, FS_GROUNDW, sh + low);
-    prog('water', VS_FULL, FS_WATER, 'WN=' + QS[q].wn);
+    prog('water', VS_FULL, FS_WATER, sh + 'WN=' + QS[q].wn);
     prog('veg', VS_VEG, FS_VEG, sh + 'LOW');
     prog('imp', VS_IMP, FS_IMP, sh);
     prog('grass', VS_GRASS, FS_GRASS, sh);
+    prog('atm', VS_FULL, FS_ATM);
+    prog('pano', VS_FULL, FS_PANO);
     prog('sky', VS_FULL.replace('0.,1.);}', '1.,1.);}'), FS_SKY);
     prog('std', VS_STD, FS_STD, sh);
     prog('stdi', VS_STD, FS_STD, sh + 'INST');
@@ -5184,13 +5732,13 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('glass', VS_GLASS, FS_GLASS);
     prog('splat', VS_SPLAT, FS_SPLAT);
     prog('wipe', VS_FULL, FS_WIPE);
-    prog('fx', VS_FX, FS_FX);
-    prog('mote', VS_MOTE, FS_MOTE);
-    if (QS[q].sh) {
-      prog('dveg', VS_VEG, FS_DEPTH_VEG);
-      prog('dimp', VS_IMP, FS_DEPTH_IMP);
-      prog('dstdi', VS_STD, FS_DEPTH, 'INST');
-    }
+    prog('fx', VS_FX, FS_FX, `SUNSH=${SCAS[q].length} SUNV`);
+    prog('mote', VS_MOTE, FS_MOTE, `SUNSH=${SCAS[q].length} SUNV`);
+    prog('dveg', VS_VEG, FS_DEPTH_VEG);
+    prog('dimp', VS_IMP, FS_DEPTH_IMP);
+    prog('dstdi', VS_STD, FS_DEPTH, 'INST');
+    prog('dstd', VS_STD, FS_DEPTH);
+    prog('dcard', VS_STD, FS_DEPTH, 'DMG');
     prog('cookie', VS_FULL, FS_COOKIE);
     prog('vol', VS_FULL, FS_VOL, sh + 'VSTEPS=' + QS[q].vol);
     prog('taa', VS_FULL, FS_TAA);
@@ -5215,6 +5763,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     RD.shT = tex2(s, max(16, (s / 3) | 0), gl.DEPTH_COMPONENT24, { cmp: 1, clamp: 1 });
     RD.shF = fbo([], RD.shT);
     gl.readBuffer(gl.NONE);
+    initSun(q);
+    initSky(q);
     {
       const w = q ? 448 : 224,
         h = q ? 128 : 64,
@@ -5302,6 +5852,18 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u3(p, 'uGndA', RD.gnd);
     u3(p, 'uFogC', RD.fogC);
     u1(p, 'uFogD', RD.fogD);
+    if (p.u.uAm) gl.uniform3fv(p.u.uAm, RD.am);
+    u3(p, 'uSunD', RD.sunD);
+    u3(p, 'uSunC', RD.sunC);
+    u3(p, 'uWood', RD.wood);
+    u4(p, 'uFg', ...RD.fg);
+    u4(p, 'uCs', ...RD.cs);
+    u4(p, 'uWx', ENV.wet, ENV.rn, ENV.wd, ENV.pud);
+    if (p.u.uSM) {
+      gl.uniformMatrix4fv(p.u.uSM, false, SUNS.M, 0, SUNS.n * 16);
+      u3(p, 'uSb', SUNS.k);
+      u2(p, 'uSk', 1 / SUNS.t.w, RD.sunSh ? 1 : 0);
+    }
     if (p.u.uPP) {
       gl.uniform4fv(p.u.uPP, RD.ptP);
       gl.uniform3fv(p.u.uPC, RD.ptC);
@@ -5517,7 +6079,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   const POOLS = FEATURES.filter(f => f.t === 'puddle').map(f => [TR.x[f.s], TR.z[f.s], f.len]);
   /* Камера: позиция, взгляд, верх, угол обзора */
   const CAM = { p: [0, 2, 0], f: [0, 0, -1], u: [0, 1, 0], fov: 50 * DEG, near: 0.08 };
-  const HOOK = { opaque: [], late: [], shadow: [], blend: [], glass: [], pre: [] };
+  const HOOK = { bolt: [], opaque: [], late: [], shadow: [], blend: [], glass: [], pre: [] };
   function renderFrame(dt) {
     const Q = QS[RD.q],
       C = CAM,
@@ -5542,7 +6104,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     }
     M4.mul(REP, RD.PVP, RD.IVP);
     M4.mul(REC, RD.PVP, M4.mul(REC, RD.pcarM, M4.mul(REC, RD.carI, RD.IVP)));
-    const lampI = 1500 * RD.lampOn;
+    const lampI = 1500 * RD.lampOn * ENV.lamp;
     RD.lampC = [lampI, lampI * 0.85, lampI * 0.665];
     bind(UNIT.uCk, RD.cookie);
     bind(UNIT.uNz, SYN.noise);
@@ -5558,12 +6120,18 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     gl.depthMask(true);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
+    bind(UNIT.uSs, SUNS.t, gl.TEXTURE_2D_ARRAY);
+    skyPass();
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    sunPass(Q, C);
     if (CARS.view === 1 && Q.mir && RD.frame % Q.mir === 0) mirrorPass(Q);
     cull(RD.VP, C.p, Q.view);
     fillInstances(VIS, C.p, Q.near, Q.small, Q.view);
     for (const f of HOOK.pre) f(dt);
     /* тени от фар */
-    RD.shOn = Q.sh > 0 && RD.lampOn > 0.02;
+    /* днём луч фар не виден — и тень от них не нужна */
+    RD.shOn = Q.sh > 0 && RD.lampOn * ENV.lamp > 0.02;
     if (RD.shOn) {
       bind(UNIT.uSh, null);
       target(RD.shF);
@@ -5673,7 +6241,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     bind(UNIT.uT0, RD.mT);
     bind(UNIT.uT1, RD.bT[0]);
     u2(p, 'uPx', 1 / w, 1 / h);
-    u4(p, 'uG', RD.exp, 0.055, RD.vig ?? 0.62, 0.55);
+    u4(p, 'uG', RD.exp, 0.055, RD.vig ?? lerp(0.62, 0.34, ENV.day), 0.55);
+    u1(p, 'uNt', 1 - ENV.day);
     u1(p, 'uFr', RD.frame);
     u1(p, 'uAsp', w / h);
     u1(p, 'uFade', RD.fade);
@@ -5682,6 +6251,153 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     RD.pcarM.set(RD.carM);
     RD.first = false;
     gl.depthMask(true);
+  }
+  /* ── Тени солнца и луны: каскады вокруг камеры. Ближний обновляется каждый кадр, дальние — по очереди:
+     деревья стоят, а солнце идёт медленно. r — полуразмер области, м; near — докуда деревья рисуются сеткой, дальше снимком ── */
+  const SUNS = { n: 0, t: null, f: [], VP: [], M: new Float32Array(48), k: new Float32Array(3), at: [], cap: 1 };
+  const SCAS = [
+    [{ r: 30, near: 0, small: 0, every: 2 }],
+    [
+      { r: 11, near: 16, small: 14, every: 1 },
+      { r: 52, near: 0, small: 0, every: 4 },
+    ],
+    [
+      { r: 10, near: 20, small: 18, every: 1 },
+      { r: 34, near: 26, small: 0, every: 2 },
+      { r: 120, near: 0, small: 0, every: 9 },
+    ],
+  ];
+  function initSun(q) {
+    const S = SUNS,
+      s = QS[q].ss,
+      C = SCAS[q];
+    S.n = C.length;
+    S.t = gl.createTexture();
+    S.t.w = S.t.h = s;
+    gl.activeTexture(gl.TEXTURE15);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, S.t);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, s, s, S.n);
+    texPar(gl.TEXTURE_2D_ARRAY, { cmp: 1, clamp: 1 });
+    for (let i = 0; i < S.n; i++) {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, S.t, 0, i);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      f.w = f.h = s;
+      S.f.push(f);
+      S.VP.push(M4.id());
+      S.at.push(-1e9);
+      S.k[i] = (C[i].r * 2) / s;
+    }
+  }
+  const SVIS = [];
+  function sunPass(Q, C) {
+    const S = SUNS,
+      D = RD.sunD,
+      L = RD.sunC;
+    RD.sunSh = S.n > 0 && Q.ss > 0 && max(L[0], L[1], L[2]) > 0.012;
+    if (!RD.sunSh) return;
+    const x = vnorm(vcross([0, 1, 0], D)),
+      y = vcross(D, x),
+      f = vnorm([C.f[0], 0, C.f[2]]),
+      /* выше 26 м над дорогой деревьев нет: дальше к солнцу искать нечего */
+      zn = min(280, 30 / max(D[1], 0.05)),
+      /* лунные тени едва видны: их можно обновлять вдвое реже */
+      dim = L[1] < 0.1 ? 2 : 1;
+    let first = true;
+    for (let i = 0; i < S.n; i++) {
+      const c = SCAS[RD.q][i],
+        turn = S.D && vdot(S.D, D) < 0.99999;
+      if (S.at[i] >= 0 && RD.id - S.at[i] < c.every * dim && !RD.first && !(turn && RD.id - S.at[i] > 2)) continue;
+      if (first) {
+        bind(UNIT.uSs, null, gl.TEXTURE_2D_ARRAY);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.4, 2);
+        first = false;
+      }
+      S.at[i] = RD.id;
+      const o = [C.p[0] + f[0] * c.r * 0.62, 0, C.p[2] + f[2] * c.r * 0.62],
+        m = S.VP[i],
+        zf = c.r * 1.6 + 20,
+        r = c.r,
+        t = (2 * r) / S.t.w;
+      o[1] = groundH(o[0], o[2], GN);
+      /* сетка тени привязана к миру, иначе края дрожат вслед за камерой */
+      const px = floor(vdot(o, x) / t) * t,
+        py = floor(vdot(o, y) / t) * t,
+        pz = vdot(o, D),
+        a = 2 / (zn + zf);
+      m.set([x[0] / r, y[0] / r, -a * D[0], 0, x[1] / r, y[1] / r, -a * D[1], 0, x[2] / r, y[2] / r, -a * D[2], 0]);
+      m[12] = -px / r;
+      m[13] = -py / r;
+      m[14] = a * pz + (zn - zf) / (zn + zf);
+      m[15] = 1;
+      S.M.set(m, i * 16);
+      const view = r * 1.5 + zn;
+      cull(m, o, view, 0, 0, SVIS);
+      fillInstances(SVIS, o, c.near, c.small, view + 40);
+      target(S.f[i]);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      let p;
+      if (c.near) {
+        use(progFinish(PROGS.dveg), m, o);
+        drawVeg();
+      }
+      bind(UNIT.uT0, IMP.a);
+      p = use(progFinish(PROGS.dimp), m, o);
+      drawImp(p, vadd(o, vmul(D, 1e4)));
+      if (i < 2) {
+        use(progFinish(PROGS.dstdi), m, o);
+        for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
+      }
+      if (i === 0) for (const g of HOOK.shadow) g(m, o);
+    }
+    if (!first) {
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      bind(UNIT.uSs, S.t, gl.TEXTURE_2D_ARRAY);
+    }
+    S.D = [...D];
+  }
+  /* машина в тени солнца: кузов и колёса только по глубине. Битая берёт сдвиг вершин из той же текстуры, что и цвет */
+  function castCar(VP, eye) {
+    const L = CARG.lod[1];
+    let p;
+    if (DM.on || JUNK.length) {
+      const G = CARG.wreck,
+        part = (id, s) => G.rng[id][s][1] && carPart(G.rng[id][s]);
+      p = use(progFinish(PROGS.dcard), VP, eye);
+      u1(p, 'uDq', 1);
+      u4(p, 'uFl', 0, 0, 0, -1e4);
+      um(p, 'uM', RD.carM);
+      gl.bindVertexArray(G.vao);
+      part(14, 0);
+      part(0, 0);
+      part(13, 0);
+      eachPart(RD.carM, eye, (id, M) => {
+        um(p, 'uM', M);
+        part(id, 0);
+      });
+      u1(p, 'uDq', 0);
+      gl.bindVertexArray(CARG.vao);
+      wheelMats();
+      for (let i = 0; i < 4; i++)
+        if (!DM.w[i].lost) {
+          um(p, 'uM', WM[i]);
+          carPart(DM.w[i].rim ? L.rim : L.wheel);
+        }
+      return;
+    }
+    p = use(progFinish(PROGS.dstd), VP, eye);
+    um(p, 'uM', RD.carM);
+    gl.bindVertexArray(CARG.vao);
+    carPart(L.solid);
+    wheelMats();
+    for (let i = 0; i < 4; i++) {
+      um(p, 'uM', WM[i]);
+      carPart(L.wheel);
+    }
   }
   /* сцена: используется и для основного кадра, и для зеркала */
   function scene(fb, VP, eye, cells, Q, full) {
@@ -5734,6 +6450,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     gl.depthMask(false);
     p = use(progFinish(PROGS.sky), VP, eye);
     um(p, 'uIVP', full ? RD.IVP : RD.IVPm);
+    skyUni(p);
+    u3(p, 'uSunA', ENV.sun);
+    u3(p, 'uMoonA', ENV.moon);
+    u4(p, 'uDsc', smooth(-1.2, 0.5, ENV.el), 1.5 * ENV.night, ENV.mist * 70, 0);
     tri();
     gl.depthMask(true);
     if (full) for (const f of HOOK.late) f(VP, eye);
@@ -6224,13 +6944,13 @@ vec4 cenv(vec3 P,vec3 R,float w){
  float t=R.y<0.?min(tw,hc/max(-R.y,.002)):tw;vec3 G=P+R*t,d=uLP-G;vec4 q=uLM*vec4(G,1.);float E=0.;
  if(q.w>.3){vec2 e=q.xy/q.w;float m=max(abs(e.x),abs(e.y));if(m<1.){float k=textureLod(uCk,e*.5+.5,0.).r;E=k*k*(1.-smoothstep(.8,1.,m));}}
  vec3 L=uLC*E/(dot(d,d)+1.5);
- vec3 c=uFogC*(.30+.55*tr)+uSkyA*.10*smoothstep(1.,14.,h)+L*vec3(.075,.066,.045)*(.25+1.3*tr);
+ vec3 c=uWood*(.55+1.*tr)+uSkyA*.10*smoothstep(1.,14.,h)*(1.-.6*uFg.x)+L*vec3(.075,.066,.045)*(.25+1.3*tr);
  if(g>0.){vec3 z=(uCarI*vec4(G,1.)).xyz;vec2 e=max(abs(z.xz)-vec2(.62,1.75),0.);vec3 p=uPP[0].xyz-G,s=uPP[1].xyz-G;float r=dot(p,p),f=dot(s,s);
-  vec3 A=uSkyA*.6+uPC[0]*(.25+.75*max(p.y,0.)*inversesqrt(r))*smoothstep(-.15,.7,dot(-p*inversesqrt(r),uPD))/(r+.35)+uPC[1]*max(s.y,0.)*inversesqrt(f)/(f+2.);
+  vec3 A=uSkyA*.6+uSunC*max(uSunD.y,0.)*.4+uPC[0]*(.25+.75*max(p.y,0.)*inversesqrt(r))*smoothstep(-.15,.7,dot(-p*inversesqrt(r),uPD))/(r+.35)+uPC[1]*max(s.y,0.)*inversesqrt(f)/(f+2.);
   c=mix(c,vec3(.30,.235,.17)*(A*smoothstep(-.1,1.,length(e))+L*.42),g);}
- c=mix(uFogC,c/(1.+.4*c),exp(-t*uFogD));
+ c=mix(fogK(R),c/(1.+.4*c),exp(-t*uFogD));
  float y=max(R.y,0.),cl=textureLod(uNz,R.xz/(max(y,.02)+.16)*.045+uT*.0006,max(3.6+log2(w/(y+.16)+.002),0.)).r;
- vec3 s=(mix(uSkyA*.98+vec3(.012,.010,.006),uSkyA*.42,smoothstep(0.,.65,y))+vec3(.09,.047,.020)*pow(max(dot(R.xz,vec2(-.872,-.490))/max(length(R.xz),.01),0.),3.)*exp(-y*6.))*(.62+.85*smoothstep(.3,.72,cl));
+ vec3 s=skyR(R,clamp(log2(w*90.+1.),0.,6.));
  /* мягкий свет: светлая полоса сумерек над лесом и две длинные полосы вдоль дороги в зените, между ними темно — от этого лак читается глянцем */
  float ax=abs(rl)/max(y,.05),q1=length(R.xz)/max(y,.05);
  return vec4(mix(c,s,sk),smoothstep(-b,b,h-2.4-2.4*n-sp*1.5)*(.74+.5*cl)*(.08+1.1*smoothstep(.14,.26,ax)*(1.-smoothstep(.42,.60,ax))*(1.-smoothstep(2.,4.,q1))+1.35*smoothstep(1.25,1.65,q1)*(1.-smoothstep(2.1,2.9,q1)))+.20*smoothstep(.62,.90,dot(R,uFlm.xyz)));}
@@ -6290,12 +7010,12 @@ void main(){
  /* рассеянный свет: сумерки, мягкий источник, отсвет дороги перед фарами, мачта у старта */
  vec3 ld=uPP[1].xyz-P;float l2=dot(ld,ld);ld*=inversesqrt(l2);vec3 EM=uPC[1]/(l2+2.),bd=uLP+uLD*4.5-P;bd.y=.1-hc;float b2=dot(bd,bd);bd*=inversesqrt(b2);
  vec3 E=mix(uGndA,uSkyA,n.y*.5+.5)*1.7+EM*max(dot(n,ld)*.9+.1,0.)+KC*(max(dot(n,uFlm.xyz)*.85+.15,0.)*.20+.01)+uLC*.0050*max(dot(n,bd),0.)/(b2+6.)+uLE.z*(.35+.65*nv)*.25;
- E*=1.25/(1.+.95*dot(E,vec3(.333)));vec3 c=df*E*ad,R=reflect(-V,n);
+ E*=1.25/(1.+.95*dot(E,vec3(.333))*(1.-uFg.x));float sv=uSunC.g>0.?sunVis(P,n):0.;vec3 SU=uSunC*sv;E+=SU*max(dot(n,uSunD),0.);vec3 c=df*E*ad,R=reflect(-V,n);
  /* блик основы: широкий источник и мачта */
  float a2=rough*rough;a2*=a2;c+=f0*(KC*min(gx(dot(R,uFlm.xyz),a2+.06),2.5)*.05+EM*min(gx(dot(R,ld),a2+.002)*.25,20.))*so;
  vec3 sp=vec3(0.);float kf=mix(.34,1.,smoothstep(.03,.42,min(alb.r,min(alb.g,alb.b))));float wd=length(fwidth(n0))*1.2;
  if(see||cw>.02||rough<.7){vec3 r0=cw>.02||see?reflect(-V,normalize(mix(n0,n,wc))):R;float rc=see?.05:cw>.02?mix(.12+.4*film,.16+.22*nz,wc):rough;vec4 e=cenv(P,r0,max(rc*rc*1.1,wd));
-  if(cw>.02||see){float k=see?1.:cw;c*=1.-k*(.04+.8*fr);sp=(e.rgb*(.04+.96*fr)+KC*e.a*(.030+.26*fr)*(kd==3.?.18:kd==5.?.16:kd==4.?.5:mix(kf,.9,wc))+(kd==5.?.4:1.)*EM*min(gx(dot(r0,ld),see?.00006:.0005)*.25,40.)*(.04+.96*fr))*k*so;}
+  if(cw>.02||see){float k=see?1.:cw;c*=1.-k*(.04+.8*fr);sp=(e.rgb*(.04+.96*fr)+KC*e.a*(.030+.26*fr)*(kd==3.?.18:kd==5.?.16:kd==4.?.5:mix(kf,.9,wc))+SU*min(gx(dot(r0,uSunD),see?.00006:.0006)*.25,60.)*(.04+.96*fr)+(kd==5.?.4:1.)*EM*min(gx(dot(r0,ld),see?.00006:.0005)*.25,40.)*(.04+.96*fr))*k*so;}
   else sp=(e.rgb*(f0+(1.-f0)*fr*(1.-rough))+KC*e.a*f0*.55)*so*mix(1.,.45,smoothstep(.3,.7,rough));}
  /* огни: яркость задаёт цвет вершины, сердцевина ярче краёв, габарит заметно слабее стоп-сигнала */
  float s=sqrt(max(C.r,max(C.g,C.b))),hot=s*s*nv*nv,bk=clamp((uLE.y-1.7)*.3,0.,1.),rear=step(0.,O.z);
@@ -6347,7 +7067,7 @@ void main(){
       a = (dx * 0.8 - dz * 0.4) * l,
       b = (dz * 0.8 + dx * 0.4) * l,
       n = 1 / hypot(a, 1, b);
-    u4(p, 'uFlm', a * n, n, b * n, clip > 0.5 ? 0 : 15 * sqrt(1.85 / RD.exp));
+    u4(p, 'uFlm', a * n, n, b * n, clip > 0.5 ? 0 : min(15, 1.17 / lumi(RD.sky)) * sqrt(1.85 / RD.exp));
     gl.bindVertexArray(CARG.vao);
     gl.enable(gl.CULL_FACE);
     return p;
@@ -8180,9 +8900,9 @@ void main(){vec3 V=normalize(uEye-P),n=normalize(N),on=normalize(ON),nn;if(!gl_F
  c+=F*(E*mix(.09,.40,met)+uF[0]*.5*ao*(1.-mk))*(1.-fz);
  if(M.w>.25)c+=alb*uEm;o=vec4(c,uA);}`;
   /* зеркала и экран */
-  const FS_SCR = `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0,uMir,uNz;uniform vec3 uEye;uniform float uMode,uK;uniform vec4 uRect;out vec4 o;
+  const FS_SCR = `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0,uMir,uNz;uniform vec3 uEye;uniform float uMode,uK,uMk;uniform vec4 uRect;out vec4 o;
 void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;float e=pow(1.-abs(dot(normalize(N),V)),3.);o=vec4(c*uK+vec3(.004,.005,.008)+e*.01,1.);return;}
- vec2 q=(uv-.5)*2.;float r=uRect.w;vec2 a=abs(q)-1.+r;if(r>0.&&length(max(a,0.))>r)discard;vec3 c=texture(uMir,vec2(1.-uRect.x-uv.x*uRect.z,uv.y)).rgb*7.5;
+ vec2 q=(uv-.5)*2.;float r=uRect.w;vec2 a=abs(q)-1.+r;if(r>0.&&length(max(a,0.))>r)discard;vec3 c=texture(uMir,vec2(1.-uRect.x-uv.x*uRect.z,uv.y)).rgb*uMk;
  if(uMode<1.5){vec2 g=vec2(q.x*2.9+(V.x+.10)*1.2,q.y);float w=1.-smoothstep(-.05,.05,max(abs(g.x)-1.75+.25*g.y,abs(g.y+.02)-.62));float b=smoothstep(.075,.055,abs(g.x-g.y*.85-.1))+smoothstep(.075,.055,abs(g.x+g.y*.85+.1))+smoothstep(.09,.07,abs(abs(g.x)-1.42));c=mix(vec3(.0035,.0036,.0042)+vec3(.02,.018,.015)*smoothstep(.02,.0,abs(abs(g.x)-1.45)),c,w*(1.-clamp(b,0.,1.)));}
  float n=texture(uNz,uv*vec2(1.7,.7)).r*.6+texture(uNz,uv*vec2(9.,4.)).g*.4,s=smoothstep(.62,.74,texture(uNz,uv*vec2(5.,2.2)+.3).r);c=c*.85*(1.-.6*s)+vec3(.020,.016,.012)*(s*(uMode>1.5?1.6:.35)+n*.5)*uK;o=vec4(c,1.);}`;
 
@@ -8715,8 +9435,10 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     um(p, 'uVP', RD.VP);
     u2(p, 'uPx', 1 / w, 1 / h);
     u2(p, 'uTx', 1 / GLS.base.w, 1 / GLS.base.h);
-    u3(p, 'uLg', CKS.glass);
-    u3(p, 'uLb', CKS.side);
+    const wl = winLight(0, -1),
+      lk = (n, k) => CKS[n].map((c, i) => lerp(c * RD.lampOn, wl[i] * k * [1.12, 0.98, 0.84][i], ENV.day));
+    u3(p, 'uLg', lk('glass', 0.34));
+    u3(p, 'uLb', lk('side', 0.3));
     u1(p, 'uDirt', CKS.dirt);
     bind(UNIT.uT4, CRK.t);
     u1(p, 'uCr', CRK.lv);
@@ -8746,26 +9468,24 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
       q = qmix(qaxis(...M4.dir(SW.M0, 0, 0, 1), wa), qmul(ql, LEV.q), k);
     return [M4.mulN(M4.qp(M4.id(), q, p), neg(LEV.h)), M4.mulN(M4.qp(M4.id(), ql, LEV.p), neg(LEV.p)), k];
   }
+  /* дневной свет в окне: в нём видно не чистое небо, а небо, лес и дорогу вместе, поэтому он серее; x и z — куда окно смотрит */
+  function winLight(x, z) {
+    const A = RD.am,
+      d = M4.dir(RD.carM, x, 0.2, z),
+      v = [0, 1, 2].map(c => max(A[c] + A[3 + c] * d[0] + A[6 + c] * d[1] + A[9 + c] * d[2], 0)),
+      l = lumi(v);
+    return v.map(c => lerp(c, l, 0.6));
+  }
   function drawCockpit(VP, eye) {
     if (CARS.view !== 1) return;
-    const L = RD.lampOn,
-      s = RD.sky,
-      f = CKS.F,
-      fl = CKS.flick ?? 1;
-    f.set([
-      (0.03 * L + s[0] * 0.55) * fl,
-      (0.027 * L + s[1] * 0.55) * fl,
-      (0.025 * L + s[2] * 0.55) * fl,
-      0.62 * L * fl + s[0],
-      0.47 * L * fl + s[1],
-      0.34 * L * fl + s[2],
-      0.3 * L * fl + s[0] * 2,
-      0.3 * L * fl + s[1] * 2,
-      0.33 * L * fl + s[2] * 2,
-      0.2 * L * fl + s[0] * 2,
-      0.165 * L * fl + s[1] * 2,
-      0.12 * L * fl + s[2] * 2,
-    ]);
+    /* четыре источника салона: заливка, лобовое стекло, люк над ним и левое окно. Ночью в них отсвет фар с дороги */
+    const L = RD.lampOn * ENV.lamp * (CKS.flick ?? 1),
+      f = CKS.F;
+    f.set([0.03, 0.027, 0.025, 0.62, 0.47, 0.34, 0.3, 0.3, 0.33, 0.2, 0.165, 0.12]);
+    for (let i = 0; i < 4; i++) {
+      const w = winLight(i === 3 ? -1 : 0, i === 3 ? 0 : -1);
+      for (let c = 0; c < 3; c++) f[i * 3 + c] = f[i * 3 + c] * L + lerp(RD.sky[c] * [0.55, 1, 2, 2][i], w[c] * [0.1, 0.95, 1.2, 1.5][i], ENV.day);
+    }
     let p = use(progFinish(PROGS.ck), VP, eye);
     bind(UNIT.uT0, CK.tex);
     gl.uniform3fv(p.u.uF, f);
@@ -8824,6 +9544,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     drawM(CK.dsp);
     u1(p, 'uMode', 1);
     u1(p, 'uK', 1);
+    u1(p, 'uMk', lerp(7.5, 0.95, ENV.day));
     u4(p, 'uRect', 0.12, 0, 0.76, 0.22);
     drawM(CK.mirI);
     u1(p, 'uMode', 2);
@@ -11170,7 +11891,7 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
     GL_LIGHT +
     `in vec4 aI,aJ,aK;uniform mat4 uVP;uniform vec3 uCr,uCu;out vec2 q;flat out vec4 k;out vec3 L;out float vz;
 void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;k=aK;vec3 P=aI.xyz,V=P-uEye;float s=aI.w,ty=floor(aK.y+.5);
- vec3 E=uSkyA*.8+uGndA*.3;if(ty!=6.&&ty!=4.)E+=lamp(P,vec3(0))*.42;for(int i=0;i<2;i++){vec3 d=uPP[i].xyz-P;float r2=dot(d,d);E+=uPC[i]*(i==0?smoothstep(-.2,.7,dot(-d*inversesqrt(r2),uPD)):1.)*.45/(r2+.8);}L=E;
+ vec3 E=uSkyA*.8+uGndA*.3+(uSunC.g>0.?uSunC*sunVis(P,vec3(0.))*.45:vec3(0.));if(ty!=6.&&ty!=4.)E+=lamp(P,vec3(0))*.42;for(int i=0;i<2;i++){vec3 d=uPP[i].xyz-P;float r2=dot(d,d);E+=uPC[i]*(i==0?smoothstep(-.2,.7,dot(-d*inversesqrt(r2),uPD)):1.)*.45/(r2+.8);}L=E;
  if(aJ.w>0.){vec3 v=aJ.xyz*aJ.w;float l=length(v);vec3 sd=normalize(cross(v+vec3(1e-4),V))*s,al=l>1e-4?v/l*s:uCu*s;P+=v*.5*c.y+al*c.y+sd*c.x;}
  else{float a=aK.z*6.283+aK.w*(aK.z-.5)*1.6;vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*c;if(ty==6.)r=c;P+=(uCr*r.x+uCu*r.y)*s;}
  gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;}`;
@@ -11497,7 +12218,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     }
     /* ореолы фар, если камера смотрит им навстречу */
     if (CARS.view !== 1 && RD.lampOn > 0.05) {
-      const m = RD.carM,
+      const glare = lerp(0.12, 1, sat(ENV.lamp * 1.6)),
+        m = RD.carM,
         f = M4.dir(m, 0, 0, -1);
       for (const [x, y, z, s, i] of [
         [-0.66, 0.628, -1.86, 1, 0],
@@ -11513,7 +12235,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
           c = vdot(d, f) / l;
         if (c < 0.02) continue;
         const o = n * 12,
-          a = (pow(c, 3) * 0.22 + pow(c, 40) * 2.2) * s;
+          a = (pow(c, 3) * 0.22 + pow(c, 40) * 2.2) * s * glare;
         D[o] = p[0];
         D[o + 1] = p[1];
         D[o + 2] = p[2];
@@ -11810,7 +12532,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       CAM.fov = (port ? 60 : 40) * DEG;
       CAM.near = 0.12;
     }
-    RD.exp = damp(RD.exp, V.mode === 0 ? 1.85 : 1.25, V.init ? 99 : 6, max(dt, 0.016));
+    RD.exp = damp(RD.exp, V.mode === 0 ? lerp(1.85, 1.25, ENV.day) : 1.25, V.init ? 99 : 6, max(dt, 0.016));
     /* разбитую машину с погасшими фарами видно и в темноте */
     CARS.fill = damp(CARS.fill, !DM.on || V.mode === 1 ? 0.1 : V.mode ? 0.35 : lerp(0.1, 0.5, LOOK.w), 3, dt);
     /* скорость камеры нужна частицам для смаза */
@@ -11852,6 +12574,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     RD.ptC[3] = 62 * f;
     RD.ptC[4] = 55 * f;
     RD.ptC[5] = 44 * f;
+    /* рядом с дневным светом стоп-сигналы и фонарь дорогу почти не красят */
+    const dl = lerp(1, pow(ENV.lamp, 0.7), ENV.day);
+    for (let i = 0; i < 6; i++) RD.ptC[i] *= dl;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -15888,6 +16613,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       G.fin += dt;
       I = { steer: C.kmh > 5 ? a.steer : 0, gas: 0, brake: C.kmh > 3 ? 0.42 : 0.2, hand: C.kmh < 4 ? 1 : 0, revHold: 0 };
     }
+    envStep(dt);
     physFrame(dt, I);
     shifter(dt, I);
     carToRender(dt);
@@ -16922,6 +17648,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     HOOK.opaque = [drawCar, drawCockpit];
     HOOK.late = [drawCarGlass];
     HOOK.glass = [drawGlass];
+    HOOK.shadow = [castCar];
     HOOK.pre = [glassUpdate, () => DM.stale && (DM.on || JUNK.length) && fillField()];
     HOOK.blend = [drawFx];
     ASSIST.level = SET.assist;
@@ -16932,6 +17659,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     resize(true);
     bindUi();
     /* пробные кадры из кабины и сзади, на целой машине и на битой: драйвер дособирает программы до старта, а не в первом повороте */
+    envStep(0, 1);
     carReset(TR.start);
     healCar();
     carToRender(0.016);
@@ -17065,6 +17793,25 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     fillField,
     bestSide,
     NEARBY,
+    ENV,
+    WX,
+    envStep,
+    envLight,
+    LTN,
+    strike,
+    ATM,
+    SUNS,
+    SKYR,
+    SYN,
+    prog,
+    progFinish,
+    /* поставить час и погоду сразу: __g.env(18.7, 'rain') */
+    env(h, wx = ENV.wx) {
+      ENV.h = h;
+      ENV.wx = wx;
+      envStep(0, 1);
+      RD.first = true;
+    },
   };
   if (/^#test/.test(location.hash)) window.__g = TEST;
   if (location.hash !== '#test') boot();
