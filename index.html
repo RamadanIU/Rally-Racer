@@ -811,6 +811,166 @@ input[type='range'] {
   width: auto;
   justify-self: start;
 }
+/* правка расположения кнопок: сами кнопки видны как в заезде, поверх них рамки и панель */
+#ui.lay > :not(#hud):not(#pads):not(#lay):not(#toast):not(#lsafe):not(#rot) {
+  display: none !important;
+}
+#ui.lay > #hud,
+#ui.lay[data-touch] > #pads,
+#ui.lay #gauge,
+#ui.lay > #lay {
+  display: block;
+}
+#ui.lay #breset {
+  display: grid;
+}
+#ui.lay :is(#note, #count, #msg) {
+  display: none;
+}
+#lay {
+  z-index: 4;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: default;
+}
+#lzone {
+  position: absolute;
+  border-radius: 12px;
+  background: #d3b48326;
+}
+#lbox div {
+  position: absolute;
+  border: 1.5px dashed #f1efe88c;
+  border-radius: 12px;
+  cursor: move;
+}
+#lbox b {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--sand);
+  color: var(--ink);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#lbox .low b {
+  bottom: auto;
+  top: calc(100% + 5px);
+}
+#lbox .lft b {
+  left: 0;
+  transform: none;
+}
+#lbox .rgt b {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+#lbox .sel {
+  border: 3px solid var(--sand);
+  box-shadow: 0 0 0 2px #0a0d12b3;
+}
+#lbox .sel b {
+  display: block;
+}
+#lbox .bad {
+  border-color: var(--red);
+  background: #d8281e59;
+}
+#lbox .bad b {
+  background: var(--red);
+  color: var(--paper);
+}
+#lbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(344px, 100vw - var(--sl) - var(--sr) - 12px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 7px 9px 9px;
+  border-radius: 8px;
+  background: #0b0e13f0;
+  box-shadow:
+    0 0 0 1px #f1efe83d,
+    0 4px 20px #000a;
+  cursor: grab;
+}
+#lay.mv #lbar {
+  opacity: 0.12;
+}
+#lname {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#lhint {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--sand);
+}
+#lmode {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+#lmode button {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 16px;
+}
+#lbar > :is(input, .row) {
+  grid-column: 1/3;
+}
+#lbar .row {
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+#lbar .line {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+@media (max-width: 355px) {
+  #lbar .row {
+    flex-wrap: wrap;
+  }
+}
+#lbar #lok {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+#lsafe {
+  position: absolute;
+  inset: var(--st) var(--sr) var(--sb) var(--sl);
+  visibility: hidden;
+}
+/* раскладка перемещена: зону касания задаёт clip-path, поэтому ей нужен запас вокруг кнопки */
+.zone.own::before {
+  content: '';
+  position: absolute;
+  inset: -240px;
+}
+/* замер обычных мест: всё нужное на миг есть в разметке, на экран это не попадает */
+#ui.meas > #hud,
+#ui.meas[data-touch] > #pads,
+#ui.meas #gauge {
+  display: block;
+}
+#ui.meas #breset {
+  display: grid;
+}
 #toast {
   position: absolute;
   left: 50%;
@@ -999,6 +1159,7 @@ input[type='range'] {
   <section id="opts" class="sheet wide scroll">
     <h2>Настройки</h2>
     <fieldset data-set="steer"><legend>Руль</legend><button data-v="tilt">Наклон телефона</button><button data-v="touch">Палец на экране</button></fieldset>
+    <fieldset><legend>Кнопки на экране</legend><button id="olay">Расположение кнопок</button></fieldset>
     <div class="tiltbox"><p id="tstate"></p><div class="gaugebar"><i id="tlive"></i></div><button id="calib" class="line">Запомнить «ровно»</button><fieldset data-set="inv"><legend>Направление наклона</legend><button data-v="0">Обычное</button><button data-v="1">Обратное</button></fieldset></div>
     <label>Чувствительность руля <input id="o-sens" type="range" min=".6" max="1.8" step=".05" data-num="sens"></label>
     <fieldset data-set="gas"><legend>Газ и тормоз</legend><button data-v="slide">Ход пальца</button><button data-v="force" id="oforce">Сила нажатия</button></fieldset>
@@ -1009,6 +1170,17 @@ input[type='range'] {
     <fieldset data-set="voice"><legend>Голос штурмана</legend><button data-v="1">Включён</button><button data-v="0">Выключен</button></fieldset>
     <button class="plate" data-act="close"><span>Готово</span></button>
   </section>
+
+  <section id="lay" aria-label="Расположение кнопок">
+    <div id="lzone"></div><div id="lbox"></div>
+    <div id="lbar">
+      <div><b id="lname"></b><span id="lhint" role="status"></span></div>
+      <fieldset id="lmode" aria-label="Раскладка для способа руления"><button data-m="tilt">Наклон</button><button data-m="touch">Палец</button></fieldset>
+      <input id="lsize" type="range" step="1" aria-label="Размер кнопки">
+      <div class="row"><button class="line" id="lreset">Вернуть как было</button><button class="line" id="lcancel">Отмена</button><button class="line" id="lok">Готово</button></div>
+    </div>
+  </section>
+  <i id="lsafe"></i>
 
   <section id="rot" class="sheet"><svg viewBox="0 0 80 60" aria-hidden="true"><rect x="8" y="16" width="64" height="32" rx="6" fill="none" stroke="currentColor" stroke-width="4"/><path d="M28 6a26 26 0 0 1 24 0l-3-5m3 5-6 1" fill="none" stroke="#d8281e" stroke-width="3"/></svg><h2>Поверните телефон горизонтально</h2><p>Наклон телефона станет рулём. Если поворот экрана заблокирован, включите автоповорот.</p><button class="line" data-act="portrait">Играть вертикально</button></section>
   <div id="toast" role="status"></div>
@@ -9578,7 +9750,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       let id = null,
         x0 = 0;
       const mv = e => {
-        const w = min(120, el.clientWidth * 0.4);
+        const w = min(120, el.clientWidth * 0.4) * padWheel;
         PAD.steer = clamp(((e.clientX - x0) / w) * sqrt(SET.sens), -1, 1);
         if (abs(e.clientX - x0) > w * 1.15) x0 = e.clientX - sign(e.clientX - x0) * w * 1.15;
       };
@@ -9613,7 +9785,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     document.addEventListener(
       'touchmove',
       e => {
-        if (!e.target.closest?.('.scroll')) e.preventDefault();
+        if (!e.target.closest?.('.scroll,#lbar')) e.preventDefault();
       },
       { passive: false },
     );
@@ -12861,8 +13033,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   const steerMode = () => (SET.steer === 'tilt' && TILT.state !== 'off' ? 'tilt' : TOUCH ? 'touch' : 'keys');
   function syncUi() {
     if (TOUCH) UI.dataset.touch = '';
-    UI.dataset.steer = TOUCH ? steerMode() : 'keys';
+    UI.dataset.steer = LAY.on ? LAY.mode : TOUCH ? steerMode() : 'keys';
     UI.dataset.view = SET.view;
+    padsApply();
     $('howto').textContent = TOUCH
       ? steerMode() === 'tilt'
         ? 'Наклоняйте телефон, как руль. Справа газ, слева тормоз и ручник: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.'
@@ -12871,6 +13044,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   }
   function onTilt() {
     syncUi();
+    padHint();
   }
   function onForce() {
     const b = $('oforce');
@@ -12878,6 +13052,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('fhint').textContent = 'Экран сообщает силу нажатия: можно управлять газом силой.';
   }
   function toggleView() {
+    if (LAY.on) return;
     SET.view = SET.view ? 0 : 1;
     saveSet();
     VIEW.mode = SET.view;
@@ -12908,11 +13083,12 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     }
     if (!demo) say('Приготовиться');
     /* датчик спрашиваем первым и прямо из нажатия; полный экран — после ответа, иначе он закрыл бы вопрос о доступе */
+    const left = PADS[padKey('touch')]?.wheel ? '' : ' слева';
     if (!demo && TOUCH && SET.steer === 'tilt' && !(await askMotion().catch(() => false)))
       toast(
         PST === 'denied'
-          ? 'Доступ к датчику не разрешён, поэтому руль на экране слева.'
-          : 'Датчик наклона здесь недоступен, поэтому руль на экране слева. Наклон работает, если открыть страницу в браузере телефона.',
+          ? `Доступ к датчику не разрешён, поэтому руль на экране${left}.`
+          : `Датчик наклона здесь недоступен, поэтому руль на экране${left}. Наклон работает, если открыть страницу в браузере телефона.`,
         6500,
       );
     goFull();
@@ -12982,6 +13158,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       (BEST ? `, ваш рекорд ${fmt(BEST.t)}` : '');
     setState('menu');
     syncUi();
+    padHint();
   }
   function pauseGame() {
     if (GAME.state !== 'race' && GAME.state !== 'count') return;
@@ -13008,6 +13185,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   }
   function onKey(c) {
     const s = GAME.state;
+    if (LAY.on) {
+      if (c === 'Escape') closeLay(false);
+      return;
+    }
     if (UI.classList.contains('opts')) {
       if (c === 'Escape') closeOpts();
       return;
@@ -13279,6 +13460,535 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     );
   };
 
+  /* ── Расположение кнопок ──
+     Раскладка своя для наклона, для руля под палец и для клавиатуры, и отдельно для вертикального экрана (ключ с «P»).
+     В ней лежат только передвинутые кнопки: [u, v, s]. u и v — доля свободного хода между краями экрана (0 — вплотную к левому
+     или верхнему, 1 — к правому или нижнему), s — размер относительно обычного. Поэтому кнопка держится своего края
+     на любом экране и не уходит за него, а нетронутые кнопки стоят по стилям страницы, как раньше. */
+  const PADK = {
+      gas: 'Газ',
+      brake: 'Тормоз',
+      hand: 'Ручник',
+      wheel: 'Руль',
+      bpause: 'Пауза',
+      bview: 'Вид',
+      breset: 'На трассу',
+      gauge: 'Тахометр',
+    },
+    GAP = 4;
+  const padKey = m => m + (innerWidth > innerHeight ? '' : 'P'),
+    padList = m => Object.keys(PADK).filter(k => (k === 'wheel' ? m === 'touch' : m !== 'keys' || !$(k).matches('.zone')));
+  /* из памяти берём только то, что похоже на раскладку: остальное не должно мешать запуску */
+  function padClean(o) {
+    const R = {};
+    for (const m of ['tilt', 'touch', 'keys', 'tiltP', 'touchP', 'keysP']) {
+      const L = {};
+      for (const k in PADK) {
+        const a = o?.[m]?.[k];
+        if (Array.isArray(a) && a.length === 3 && a.every((v, i) => (i < 2 ? v >= 0 && v <= 1 : v > 0.2 && v < 5))) L[k] = [...a];
+      }
+      if (Object.keys(L).length) R[m] = L;
+    }
+    return R;
+  }
+  let PADS = padClean(store.get('pads', null)),
+    padWheel = 1,
+    padMoved = false;
+  const LAY = { on: false, mode: '', L: null, M: null, P: null, sel: '', act: null, pt: new Map(), base: null, tip: '', bar: null, held: false };
+
+  function padClear() {
+    for (const k in PADK) {
+      const e = $(k);
+      e.style.transform = e.style.transformOrigin = e.style.clipPath = e.style.visibility = '';
+      e.classList.remove('own');
+    }
+    padWheel = 1;
+    padMoved = false;
+  }
+  const padRect = e => {
+    const r = e.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  };
+  /* обычные места кнопок на этом экране: z — элемент целиком, d — рисунок с подписью, lo и hi — пределы размера */
+  function padMeasure(m) {
+    const cls = UI.className;
+    padClear();
+    UI.className = 'meas';
+    const s = padRect($('lsafe')),
+      B = { x: s.x + 6, y: s.y + 6, w: s.w - 12, h: s.h - 12 },
+      I = {};
+    for (const k of padList(m)) {
+      const e = $(k),
+        z = padRect(e),
+        K = e.matches('.zone') ? [...e.children].map(padRect) : [z],
+        x = min(...K.map(r => r.x)),
+        y = min(...K.map(r => r.y)),
+        d = { x, y, w: max(...K.map(r => r.x + r.w)) - x, h: max(...K.map(r => r.y + r.h)) - y },
+        t = new DOMMatrixReadOnly(getComputedStyle(e).transform),
+        lo = k === 'gauge' ? 0.6 : min(1, max(0.6, 44 / min(K[0].w, K[0].h)));
+      I[k] = { z, d, tx: t.e, ty: t.f, zone: e.matches('.zone'), lo, hi: max(lo, min(2, B.w / d.w, B.h / d.h)) };
+    }
+    /* время и карточка штурмана меняют ширину по ходу заезда, поэтому место под них берём с запасом */
+    const c = padRect($('clock')),
+      n = padRect($('note')),
+      S = [
+        { x: c.x, y: c.y, w: max(c.w, 120), h: max(c.h, 52) },
+        { x: innerWidth / 2 - 120, y: n.y, w: 240, h: n.h },
+      ];
+    UI.className = cls;
+    return { id: [m, innerWidth, innerHeight].join(), safe: JSON.stringify(s), B, I, S };
+  }
+  const padHit = (a, b) => a.x < b.x + b.w + GAP - 0.2 && b.x < a.x + a.w + GAP - 0.2 && a.y < b.y + b.h + GAP - 0.2 && b.y < a.y + a.h + GAP - 0.2;
+  /* ближайшее к r свободное место в пределах B, где оно не задевает O */
+  function padFit(r, O, B) {
+    const X = B.x + B.w - r.w,
+      Y = B.y + B.h - r.h;
+    if (X < B.x - 0.1 || Y < B.y - 0.1) return null;
+    const xs = [clamp(r.x, B.x, max(X, B.x))],
+      ys = [clamp(r.y, B.y, max(Y, B.y))];
+    for (const o of O) {
+      xs.push(o.x - r.w - GAP, o.x + o.w + GAP);
+      ys.push(o.y - r.h - GAP, o.y + o.h + GAP);
+    }
+    let q = null,
+      D = 1e9;
+    for (const x of xs)
+      for (const y of ys) {
+        const d = hypot(x - r.x, y - r.y);
+        if (d >= D || x < B.x - 0.1 || x > X + 0.1 || y < B.y - 0.1 || y > Y + 0.1) continue;
+        const t = { ...r, x, y };
+        if (O.some(o => padHit(t, o))) continue;
+        q = t;
+        D = d;
+      }
+    return q;
+  }
+  const padBox = ({ d }, B, [u, v], s) => ({ x: B.x + u * (B.w - d.w * s), y: B.y + v * (B.h - d.h * s), w: d.w * s, h: d.h * s, s }),
+    padUV = (r, B) => [sat((r.x - B.x) / max(B.w - r.w, 1)), sat((r.y - B.y) / max(B.h - r.h, 1)), r.s].map(v => +v.toFixed(4));
+  /* раскладка L на этом экране: где какая кнопка стоит. На другом экране сохранённые места могут налезть друг на друга —
+     тогда кнопка сдвигается на ближайшее свободное, а если его нет, уменьшается. k0, r0 — кнопка, которую сейчас ведут пальцем */
+  function padPlace(L, { I, B, S }, k0, r0) {
+    const P = {},
+      O = [],
+      own = [];
+    for (const k in I) if (k !== 'gauge' && k !== k0 && !L[k]) O.push((P[k] = { ...I[k].d, s: 1 }));
+    for (const k in I) {
+      if (k === 'gauge' || k === k0 || !L[k]) continue;
+      let s = clamp(L[k][2], I[k].lo, I[k].hi),
+        r;
+      while (!(r = padFit(padBox(I[k], B, L[k], s), O, B)) && s > I[k].lo) s = max(I[k].lo, s * 0.94);
+      if (!r) return null;
+      O.push((P[k] = r));
+      own.push(r);
+    }
+    if (k0) {
+      P[k0] = r0;
+      if (k0 === 'gauge') return P;
+      O.push(r0);
+      own.push(r0);
+    }
+    /* тахометр ставится последним и уступает кнопкам: отходит в сторону или уменьшается, а если места нет совсем — прячется */
+    const g = I.gauge,
+      a = L.gauge;
+    let r = a ? padBox(g, B, a, clamp(a[2], g.lo, g.hi)) : { ...g.d, s: 1 };
+    if ((a ? O : own).some(o => padHit(r, o))) {
+      const c = [r.x + r.w / 2, r.y + r.h / 2];
+      let s = r.s,
+        q;
+      const at = s => ({ x: c[0] - (g.d.w * s) / 2, y: c[1] - (g.d.h * s) / 2, w: g.d.w * s, h: g.d.h * s, s });
+      while (!(q = padFit(at(s), [...O, ...S], B)) && s > 0.6) s = max(0.6, s * 0.94);
+      r = q || padFit(at(0.6), O, B);
+    }
+    P.gauge = r;
+    return P;
+  }
+  /* на заметно меньшем экране всё вместе может не встать: тогда уменьшаем все кнопки, а в крайнем случае останутся обычные места */
+  function padBest(L, ...a) {
+    for (const f of [1, 0.8, 0.65, 0.5]) {
+      const P = padPlace(Object.fromEntries(Object.entries(L).map(([k, [u, v, s]]) => [k, [u, v, s * f]])), ...a);
+      if (P) return P;
+    }
+    return null;
+  }
+  /* зона касания: у передвинутой кнопки рисунок с запасом и до края экрана, если он рядом; у нетронутой прежняя.
+     Спорное место между двумя кнопками делится пополам, остальное достаётся камере */
+  function padZone(k, P, { I }, L) {
+    const { d, z } = I[k],
+      r = P[k],
+      x = r.x - (d.x - z.x) * r.s,
+      y = r.y - (d.y - z.y) * r.s,
+      edge = (gap, far) => (gap < 60 ? far : 36),
+      Z = L[k]
+        ? {
+            x: r.x - edge(r.x, r.x),
+            y: r.y - edge(r.y, r.y),
+            X: r.x + r.w + edge(innerWidth - r.x - r.w, innerWidth - r.x - r.w),
+            Y: r.y + r.h + edge(innerHeight - r.y - r.h, innerHeight - r.y - r.h),
+          }
+        : { x, y, X: x + z.w * r.s, Y: y + z.h * r.s };
+    let cut = !!L[k];
+    for (const j in P) {
+      const q = P[j];
+      if (j === k || j === 'gauge' || !(L[k] || L[j])) continue;
+      const g = [r.x - q.x - q.w, r.y - q.y - q.h, q.x - r.x - r.w, q.y - r.y - r.h],
+        n = g.indexOf(max(...g)),
+        h = max(g[n], 0) / 2,
+        e = 'xyXY'[n],
+        v = n < 2 ? max(Z[e], r[e] - h) : min(Z[e], n === 2 ? r.x + r.w + h : r.y + r.h + h);
+      if (v !== Z[e]) {
+        Z[e] = v;
+        cut = true;
+      }
+    }
+    return Object.assign(Z, { cut, clip: `inset(${[Z.y - y, x + z.w * r.s - Z.X, y + z.h * r.s - Z.Y, Z.x - x].map(v => (v / r.s).toFixed(2) + 'px').join(' ')})` });
+  }
+  function padPut(P, M, L) {
+    padWheel = P.wheel ? P.wheel.s : 1;
+    padMoved = true;
+    for (const k in M.I) {
+      const { d, z, tx, ty, zone } = M.I[k],
+        r = P[k],
+        e = $(k),
+        s = e.style;
+      s.visibility = r ? '' : 'hidden';
+      if (!r) continue;
+      const a = r.x + r.w / 2 - d.x - d.w / 2,
+        b = r.y + r.h / 2 - d.y - d.h / 2,
+        same = r.s === 1 && abs(a) < 0.01 && abs(b) < 0.01;
+      s.transform = same ? '' : `translate(${a.toFixed(2)}px,${b.toFixed(2)}px) scale(${r.s}) translate(${tx}px,${ty}px)`;
+      s.transformOrigin = same ? '' : `${d.x + d.w / 2 - z.x + tx}px ${d.y + d.h / 2 - z.y + ty}px`;
+      if (!zone) continue;
+      const Z = padZone(k, P, M, L);
+      s.clipPath = Z.cut ? Z.clip : '';
+      e.classList.toggle('own', !!L[k]);
+    }
+  }
+  function padsApply(force) {
+    const m = UI.dataset.steer;
+    if (!m) return;
+    try {
+      if (LAY.on) return layMeasure(force);
+      const L = PADS[padKey(m)];
+      if (!L) return padMoved && padClear();
+      const M = padMeasure(m),
+        P = padBest(L, M);
+      if (P) padPut(P, M, L);
+    } catch (e) {
+      console.warn(e);
+      padClear();
+    }
+  }
+
+  /* подсказка в меню не обещает мест, с которых кнопки уже убрали */
+  function padHint() {
+    if (!PADS[padKey(steerMode())]) return;
+    const e = $('howto');
+    e.textContent = e.textContent
+      .replace('Слева руль', 'Руль')
+      .replace('Справа газ, слева тормоз и ручник', 'Газ и тормоз на экране')
+      .replace('Справа газ', 'Газ');
+  }
+
+  /* ── Правка расположения: экран из настроек ── */
+  /* до первого старта неизвестно, даст ли страница датчик наклона; пока данных нет, берём раскладку, которая вероятнее */
+  const layGuess = () => {
+      const m = TOUCH ? steerMode() : 'keys';
+      if (m !== 'tilt' || TILT.state === 'on') return m;
+      return (permP ? PST && PST !== 'denied' && PST !== 'unavailable' : IOS) ? 'tilt' : 'touch';
+    },
+    layL = () => (LAY.L[padKey(LAY.mode)] ??= {}),
+    layOthers = k => Object.keys(LAY.P).flatMap(j => (j === k || j === 'gauge' || !LAY.P[j] ? [] : [LAY.P[j]]));
+  function openLay() {
+    Object.assign(LAY, { on: true, mode: layGuess(), L: JSON.parse(JSON.stringify(PADS)), M: null, act: null, tip: '', bar: null, held: false });
+    LAY.sel = LAY.mode === 'keys' ? 'bpause' : 'gas';
+    LAY.pt.clear();
+    UI.classList.remove('opts');
+    UI.classList.add('lay');
+    /* из главного меню показываем машину на старте тем видом, который будет в заезде */
+    if (GAME.state === 'menu') {
+      VIEW.mode = SET.view;
+      camSnap();
+      RD.fade = 1;
+      redraw = 14;
+    }
+    dash();
+    GC.drawImage(DSP.g.canvas, 0, 0);
+    syncUi();
+    if (TOUCH) goFull();
+  }
+  function closeLay(save) {
+    const was = JSON.stringify(PADS);
+    if (save) PADS = padClean(LAY.L);
+    LAY.on = false;
+    LAY.act = null;
+    UI.classList.remove('lay');
+    if (GAME.state === 'menu') camSnap();
+    redraw = 3;
+    openOpts();
+    syncUi();
+    const now = JSON.stringify(PADS);
+    if (!save || now === was) return;
+    store.set('pads', PADS);
+    if (JSON.stringify(store.get('pads', null)) === now) toast('Раскладка сохранена.', 1800);
+    else toast('Раскладка действует до перезагрузки страницы: запомнить её здесь нельзя.');
+  }
+  function layMeasure(force) {
+    const id = [LAY.mode, innerWidth, innerHeight].join();
+    /* тот же экран меряем заново, только если вырез камеры перешёл на другую сторону: иначе сбилась бы начатая правка */
+    if (LAY.M?.id === id && (!force || LAY.M.safe === JSON.stringify(padRect($('lsafe'))))) return;
+    LAY.M = padMeasure(LAY.mode);
+    LAY.act = LAY.base = null;
+    LAY.pt.clear();
+    if (!LAY.M.I[LAY.sel]) LAY.sel = 'gas';
+    $('lbox').innerHTML = Object.keys(LAY.M.I)
+      .map(k => `<div data-k="${k}"><b>${PADK[k]}</b></div>`)
+      .join('');
+    $('lmode').style.display = TOUCH ? '' : 'none';
+    for (const b of $('lmode').children) b.classList.toggle('sel', b.dataset.m === LAY.mode);
+    layDraw();
+    layBar();
+  }
+  function layDraw() {
+    const { M, act, sel } = LAY,
+      live = act?.r ? sel : null;
+    let L = layL(),
+      P = padBest(L, M, live, act?.r);
+    if (!P) P = padPlace((L = LAY.L[padKey(LAY.mode)] = {}), M, live, act?.r);
+    LAY.P = P;
+    if (live) L = { ...L, [live]: 1 };
+    padPut(P, M, L);
+    const r = P[sel] || { ...M.I[sel].d, s: 1 },
+      bad = !!live && layOthers(sel).some(o => padHit(r, o));
+    for (const e of $('lbox').children) {
+      const q = P[e.dataset.k],
+        t = e.style;
+      t.display = q ? '' : 'none';
+      if (!q) continue;
+      t.left = q.x - 3 + 'px';
+      t.top = q.y - 3 + 'px';
+      t.width = q.w + 6 + 'px';
+      t.height = q.h + 6 + 'px';
+      const on = e.dataset.k === sel,
+        c = q.x + q.w / 2;
+      e.className = [on && 'sel', on && bad && 'bad', q.y < 36 && 'low', c < 60 ? 'lft' : c > innerWidth - 60 && 'rgt'].filter(Boolean).join(' ');
+    }
+    const z = $('lzone').style;
+    z.display = M.I[sel].zone ? '' : 'none';
+    if (M.I[sel].zone) {
+      const Z = padZone(sel, P, M, L);
+      z.left = Z.x + 'px';
+      z.top = Z.y + 'px';
+      z.width = Z.X - Z.x + 'px';
+      z.height = Z.Y - Z.y + 'px';
+    }
+    $('lay').classList.toggle('mv', !!live);
+    const on = M.S.findIndex(s => padHit(r, s));
+    $('lname').textContent = `${PADK[sel]}, ${Math.round(r.s * 100)}%`;
+    $('lhint').textContent = bad
+      ? 'Здесь тесно'
+      : LAY.tip || (on === 0 ? 'Закрывает время' : on === 1 ? 'Закрывает штурмана' : TOUCH ? 'Тяните пальцем' : 'Тяните мышью');
+    const i = $('lsize');
+    i.min = Math.ceil(M.I[sel].lo * 100 - 0.01);
+    i.max = Math.floor(M.I[sel].hi * 100 + 0.01);
+    if (act?.t !== 'bar') i.value = Math.round(r.s * 100);
+  }
+  /* панель сама уходит туда, где не мешает кнопкам; если её передвинули рукой, остаётся на месте */
+  function layBar() {
+    const { M, P, sel } = LAY,
+      B = M.B,
+      b = $('lbar'),
+      w = b.offsetWidth,
+      h = b.offsetHeight;
+    if (!w) return;
+    const X = max(B.x, B.x + B.w - w),
+      Y = max(B.y, B.y + B.h - h),
+      cost = (x, y) => {
+        let c = 0;
+        for (const k in P) {
+          const r = P[k];
+          if (r) c += max(0, min(x + w, r.x + r.w) - max(x, r.x)) * max(0, min(y + h, r.y + r.h) - max(y, r.y)) * (k === sel ? 5 : 1);
+        }
+        return c;
+      };
+    let p = LAY.bar && [clamp(LAY.bar[0], B.x, X), clamp(LAY.bar[1], B.y, Y)],
+      D = p ? cost(...p) * 0.8 : 1e9;
+    if (!LAY.held && D > 1)
+      for (let i = 0; i < 77; i++) {
+        const x = lerp(B.x, X, (i % 11) / 10),
+          y = lerp(B.y, Y, floor(i / 11) / 6),
+          c = cost(x, y) + 0.3 * hypot(x - (B.x + X) / 2, y - B.y);
+        if (c < D) {
+          D = c;
+          p = [x, y];
+        }
+      }
+    LAY.bar = p;
+    b.style.left = p[0] + 'px';
+    b.style.top = p[1] + 'px';
+  }
+  /* записать место кнопки; соседей, которых подвинул другой экран, — там, где их видно */
+  function layKeep(k, r) {
+    const L = layL(),
+      { P, M } = LAY;
+    for (const j in L) if (j !== k && j !== 'gauge' && P[j]) L[j] = padUV(P[j], M.B);
+    L[k] = padUV(r, M.B);
+  }
+  /* размер s вокруг места, с которого начали: соседи отталкивают кнопку, а если расти некуда, размер останавливается */
+  function laySize(s) {
+    const { M, sel: k } = LAY,
+      { d, lo, hi } = M.I[k],
+      r0 = LAY.P[k] || padBox(M.I[k], M.B, [0.5, 0.5], lo),
+      b = (LAY.base ??= { x: r0.x + r0.w / 2, y: r0.y + r0.h / 2, w: r0.w, h: r0.h }),
+      O = layOthers(k);
+    s = clamp(s, lo, hi);
+    LAY.tip = '';
+    for (let q = s; ; q = max(lo, q - 0.02)) {
+      const w = d.w * q,
+        h = d.h * q,
+        r = padFit({ x: b.x - w / 2, y: b.y - h / 2, w, h, s: +q.toFixed(4) }, O, M.B);
+      if (r && hypot(r.x + w / 2 - b.x, r.y + h / 2 - b.y) < 24 + (abs(w - b.w) + abs(h - b.h)) / 2) {
+        layKeep(k, r);
+        if (q < s - 0.001) LAY.tip = 'Больше не влезает';
+        break;
+      }
+      if (q <= lo) break;
+    }
+    layDraw();
+  }
+  function bindLay() {
+    const el = $('lay'),
+      bar = $('lbar'),
+      two = () => {
+        const [a, b] = LAY.pt.values();
+        return { d: max(20, hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+      };
+    $('olay').onclick = openLay;
+    /* пока экран просят повернуть, панели нет: место ей ищем, когда она появится */
+    new ResizeObserver(() => LAY.on && !LAY.act && layBar()).observe(bar);
+    $('lok').onclick = () => closeLay(true);
+    $('lcancel').onclick = () => closeLay(false);
+    $('lreset').onclick = () => {
+      LAY.L[padKey(LAY.mode)] = {};
+      LAY.base = null;
+      LAY.tip = 'Обычная раскладка';
+      layDraw();
+      layBar();
+    };
+    for (const b of $('lmode').children)
+      b.onclick = () => {
+        LAY.mode = b.dataset.m;
+        LAY.tip = LAY.mode === 'tilt' ? 'Кнопки для наклона' : 'Кнопки для пальца';
+        syncUi();
+      };
+    $('lsize').oninput = e => {
+      LAY.act = { t: 'bar' };
+      laySize(e.target.value / 100);
+    };
+    /* change не приходит, если ползунок вернули на прежнее место или касание прервала система */
+    for (const t of ['change', 'pointerup', 'pointercancel', 'touchend', 'touchcancel'])
+      $('lsize').addEventListener(t, () => {
+        if (LAY.act?.t !== 'bar') return;
+        LAY.act = null;
+        layDraw();
+        layBar();
+      });
+    /* какая кнопка под пальцем: рамка с небольшим запасом, при споре та, что ближе */
+    const pick = (x, y) => {
+      let k = null,
+        D = 14;
+      for (const j in LAY.P) {
+        const r = LAY.P[j],
+          d = r ? hypot(max(r.x - x, 0, x - r.x - r.w), max(r.y - y, 0, y - r.y - r.h)) : 99;
+        if (d < D) {
+          D = d;
+          k = j;
+        }
+      }
+      return k;
+    };
+    el.addEventListener('pointerdown', e => {
+      if (e.button > 0 || e.target.closest('button,input')) return;
+      e.preventDefault();
+      const { pt } = LAY,
+        x = e.clientX,
+        y = e.clientY;
+      if (pt.size > 1 || LAY.act?.t === 'bar') return;
+      const onBar = bar.contains(e.target);
+      if (onBar && pt.size) return;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {}
+      pt.set(e.pointerId, [x, y]);
+      LAY.tip = '';
+      if (pt.size > 1) {
+        /* второй палец: щипок меняет размер выбранной кнопки, а оба пальца вместе её ведут */
+        if (LAY.act?.t === 'panel') return;
+        const r = LAY.act?.r || LAY.P[LAY.sel],
+          c = two();
+        LAY.act = null;
+        if (!r) return;
+        LAY.base = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
+        LAY.act = { t: 'two', d: c.d, x: c.x - LAY.base.x, y: c.y - LAY.base.y, s: r.s };
+        return laySize(r.s);
+      }
+      if (onBar) {
+        LAY.act = { t: 'panel', id: e.pointerId, x: x - LAY.bar[0], y: y - LAY.bar[1] };
+        return;
+      }
+      const k = pick(x, y);
+      LAY.act = null;
+      if (!k) return layDraw();
+      LAY.sel = k;
+      LAY.base = null;
+      LAY.act = { t: 'move', x, y, r0: LAY.P[k], r: null };
+      layDraw();
+    });
+    el.addEventListener('pointermove', e => {
+      const { pt, act, M } = LAY;
+      if (!pt.has(e.pointerId)) return;
+      const x = e.clientX,
+        y = e.clientY,
+        B = M.B;
+      pt.set(e.pointerId, [x, y]);
+      if (act?.t === 'move') {
+        const { r0 } = act,
+          dx = x - act.x,
+          dy = y - act.y;
+        if (!act.r && hypot(dx, dy) < 5) return;
+        act.r = { ...r0, x: clamp(r0.x + dx, B.x, B.x + B.w - r0.w), y: clamp(r0.y + dy, B.y, B.y + B.h - r0.h) };
+        layDraw();
+      } else if (act?.t === 'two' && pt.size > 1) {
+        const c = two();
+        LAY.base.x = c.x - act.x;
+        LAY.base.y = c.y - act.y;
+        laySize((act.s * c.d) / act.d);
+      } else if (act?.t === 'panel' && act.id === e.pointerId) {
+        LAY.held = true;
+        LAY.bar = [x - act.x, y - act.y];
+        layBar();
+      }
+    });
+    const up = e => {
+      if (!LAY.pt.delete(e.pointerId) || !LAY.on) return;
+      const { act, sel, M } = LAY;
+      if (act?.t === 'panel' && act.id !== e.pointerId) return;
+      LAY.act = null;
+      LAY.base = null;
+      if (act?.r) {
+        const r = padFit(act.r, layOthers(sel), M.B);
+        if (r) {
+          if (hypot(r.x - act.r.x, r.y - act.r.y) > 3) LAY.tip = 'Занято, стоит рядом';
+          layKeep(sel, r);
+        }
+      }
+      if (act) {
+        layDraw();
+        layBar();
+      }
+    };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
+  }
+
   /* ── Настройки ── */
   function openOpts() {
     UI.classList.add('opts');
@@ -13288,6 +13998,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     UI.classList.remove('opts');
     saveSet();
     syncUi();
+    padHint();
     volume();
     if (SET.q !== GAME.q0) {
       toast('Качество графики изменится после перезагрузки страницы.');
@@ -13351,6 +14062,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       }
     };
     for (const b of document.querySelectorAll('[data-open]')) b.onclick = openOpts;
+    bindLay();
     const A = {
       resume: () => {
         audioInit();
@@ -13554,6 +14266,12 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     redraw = 0;
   addEventListener('resize', () => {
     redraw = 3;
+    padsApply();
+  });
+  /* поворот на 180° размера не меняет, но вырез камеры уходит на другую сторону; система сообщает о нём не сразу */
+  addEventListener('orientationchange', () => {
+    padsApply(true);
+    setTimeout(padsApply, 400, true);
   });
   function frame(now) {
     requestAnimationFrame(frame);
@@ -13563,9 +14281,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (!(ms > 0)) return;
     const dt = min(ms / 1000, 1 / 14),
       s = GAME.state;
-    const need = isPortrait() && !GAME.portrait && (s === 'count' || s === 'race');
+    const need = isPortrait() && !GAME.portrait && (s === 'count' || s === 'race' || LAY.on);
     if (need !== UI.classList.contains('rot')) UI.classList.toggle('rot', need);
-    const still = s === 'pause' || need || (UI.classList.contains('opts') && s !== 'menu');
+    const still = s === 'pause' || need || LAY.on || (UI.classList.contains('opts') && s !== 'menu');
     if (UI.classList.contains('opts'))
       $('tlive').style.transform = `translateX(${(TILT.val * $('tlive').parentNode.clientWidth * 0.47).toFixed(1)}px)`;
     if (still) {
@@ -13698,6 +14416,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     camUpdate,
     camSnap,
     LOOK,
+    LAY,
+    get PADS() {
+      return PADS;
+    },
+    set PADS(v) {
+      PADS = padClean(v);
+    },
+    padsApply,
+    openLay,
+    closeLay,
     lightsUpdate,
     FX,
     fxCar,
