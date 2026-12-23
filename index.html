@@ -13032,19 +13032,19 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   };
   const steerMode = () => (SET.steer === 'tilt' && TILT.state !== 'off' ? 'tilt' : TOUCH ? 'touch' : 'keys');
   function syncUi() {
-    const own = !!PADS[padKey(steerMode())];
     if (TOUCH) UI.dataset.touch = '';
     UI.dataset.steer = LAY.on ? LAY.mode : TOUCH ? steerMode() : 'keys';
     UI.dataset.view = SET.view;
     padsApply();
     $('howto').textContent = TOUCH
       ? steerMode() === 'tilt'
-        ? `Наклоняйте телефон, как руль. ${own ? 'Газ и тормоз на экране' : 'Справа газ, слева тормоз и ручник'}: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.`
-        : `${own ? 'Руль' : 'Слева руль'}: ведите пальцем вбок. ${own ? 'Газ' : 'Справа газ'} и тормоз: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту вращает камеру.`
+        ? 'Наклоняйте телефон, как руль. Справа газ, слева тормоз и ручник: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.'
+        : 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту вращает камеру.'
       : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, Esc — пауза. Мышь вращает камеру, колесо приближает. Геймпад работает сразу.';
   }
   function onTilt() {
     syncUi();
+    padHint();
   }
   function onForce() {
     const b = $('oforce');
@@ -13158,6 +13158,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       (BEST ? `, ваш рекорд ${fmt(BEST.t)}` : '');
     setState('menu');
     syncUi();
+    padHint();
   }
   function pauseGame() {
     if (GAME.state !== 'race' && GAME.state !== 'count') return;
@@ -13678,6 +13679,16 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     }
   }
 
+  /* подсказка в меню не обещает мест, с которых кнопки уже убрали */
+  function padHint() {
+    if (!PADS[padKey(steerMode())]) return;
+    const e = $('howto');
+    e.textContent = e.textContent
+      .replace('Слева руль', 'Руль')
+      .replace('Справа газ, слева тормоз и ручник', 'Газ и тормоз на экране')
+      .replace('Справа газ', 'Газ');
+  }
+
   /* ── Правка расположения: экран из настроек ── */
   /* до первого старта неизвестно, даст ли страница датчик наклона; пока данных нет, берём раскладку, которая вероятнее */
   const layGuess = () => {
@@ -13987,6 +13998,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     UI.classList.remove('opts');
     saveSet();
     syncUi();
+    padHint();
     volume();
     if (SET.q !== GAME.q0) {
       toast('Качество графики изменится после перезагрузки страницы.');
