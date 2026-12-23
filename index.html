@@ -16,6 +16,8 @@
   --red: #d8281e;
   --sand: #d3b483;
   --night: #0a0d12;
+  --sun: #f2b84b;
+  --rain: #9cc4e8;
   --sl: env(safe-area-inset-left, 0px);
   --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px);
@@ -77,6 +79,10 @@ button:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--sand);
   outline-offset: 3px;
+}
+#ui.nav :is(button, input):focus {
+  outline: 3px solid var(--sand);
+  outline-offset: 2px;
 }
 h1,
 h2,
@@ -195,27 +201,144 @@ claude-share {
   stroke-linecap: round;
 }
 
-/* меню */
-#ui[data-state='menu'] #menu {
-  display: block;
-  background: linear-gradient(90deg, #070a0ee6, #070a0e99 34%, #070a0e00 62%);
+/* меню и пауза: слева заголовок и кнопки, снизу полоса условий, остальное — вид игры */
+#ui[data-state='menu'] #menu,
+#ui[data-state='pause'] #pause {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  background:
+    linear-gradient(0deg, #070a0eeb, #070a0ea6 104px, #070a0e00 250px),
+    linear-gradient(90deg, #070a0ee6, #070a0e99 34%, #070a0e00 62%);
 }
 .poster {
-  position: absolute;
-  left: calc(var(--sl) + clamp(18px, 4.5vw, 64px));
-  top: 50%;
-  transform: translateY(-50%);
+  align-self: center;
+  margin: calc(var(--st) + 10px) 0 10px calc(var(--sl) + clamp(18px, 4.5vw, 64px));
   display: grid;
-  gap: clamp(9px, 2.6vh, 20px);
+  gap: clamp(8px, 2.4vh, 20px);
   justify-items: start;
   max-width: min(470px, 86vw);
 }
 .poster .logo {
+  width: min(430px, 74vw, 60vh);
   margin-left: -6px;
+}
+.poster h2 {
+  font-size: clamp(30px, 9vh, 54px);
+  line-height: 1;
+}
+.acts {
+  display: grid;
+  gap: clamp(8px, 2.2vh, 18px);
+  justify-items: start;
+}
+/* условия заезда: время суток, ход времени, погода */
+.cond {
+  --cw: clamp(56px, 4.6vw, 74px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px clamp(12px, 1.9vw, 34px);
+}
+.cond fieldset {
+  display: block;
+  flex: var(--n) 1 calc(var(--n) * var(--cw));
+}
+.dock {
+  padding: 0 calc(var(--sr) + clamp(12px, 4.5vw, 64px)) calc(var(--sb) + clamp(9px, 2.4vh, 26px)) calc(var(--sl) + clamp(12px, 4.5vw, 64px));
+}
+.dock fieldset {
+  max-width: calc(var(--n) * 96px);
+}
+.dock legend {
+  text-shadow: 0 1px 4px #000;
+}
+.cond legend b {
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.seg {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: #0a0d12b8;
+  box-shadow: 0 0 0 1px #f1efe833;
+}
+.seg button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 5px 0;
+  border: 0;
+  font-size: 15px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.seg button:hover {
+  background: #f1efe821;
+}
+.seg button.sel {
+  --sun: #c26a08;
+  --rain: #2b6796;
+  background: var(--paper);
+}
+.seg button:focus-visible {
+  outline-offset: 1px;
+}
+.seg svg {
+  width: 31px;
+  height: 31px;
+}
+.seg em {
+  display: none;
+  font-style: normal;
+}
+/* путь солнца за сутки: высота над горизонтом в каждый час и где оно сейчас */
+.arc {
+  position: relative;
+  height: 38px;
+  margin: 0 3px 4px;
+  display: none;
+}
+.arc svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.arc i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--c, var(--sun));
+  box-shadow:
+    0 0 0 2px #0a0d12a6,
+    0 0 14px 3px var(--c, var(--sun));
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  #menu .arc {
+    display: block;
+  }
 }
 .sub {
   font-size: 19px;
   color: var(--sand);
+}
+.how i {
+  font-style: normal;
+}
+@media (min-aspect-ratio: 1/1) {
+  .sub {
+    white-space: nowrap;
+  }
 }
 .facts {
   font-size: 16px;
@@ -716,7 +839,6 @@ claude-share {
 }
 
 /* листы */
-#ui[data-state='pause'] #pause,
 #ui[data-state='fin'] #fin,
 #ui.opts #opts,
 #ui.rot #rot {
@@ -845,6 +967,35 @@ fieldset button:disabled {
 #opts label {
   display: grid;
   gap: 4px;
+}
+#opts .cond {
+  display: grid;
+  gap: 14px;
+}
+#opts .seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+#opts .seg button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 11px;
+  border: 2px solid #f1efe840;
+  font-size: inherit;
+}
+#opts .seg button.sel {
+  border-color: var(--paper);
+}
+#opts .seg svg {
+  width: 23px;
+  height: 23px;
 }
 input[type='range'] {
   width: 100%;
@@ -1076,13 +1227,16 @@ input[type='range'] {
     left: 7%;
     right: 7%;
   }
-  #ui[data-state='menu'] #menu {
-    background: linear-gradient(0deg, #070a0ef2, #070a0eb3 48%, #070a0e00 74%);
+  #ui[data-state='menu'] #menu,
+  #ui[data-state='pause'] #pause {
+    background: linear-gradient(0deg, #070a0ef2, #070a0ec7 44%, #070a0e00 72%);
   }
   .poster {
-    top: auto;
-    bottom: calc(var(--sb) + 26px);
-    transform: none;
+    align-self: end;
+    margin-bottom: 14px;
+  }
+  .poster .logo {
+    width: min(430px, 56vw, 26vh);
   }
   #mmap {
     display: none;
@@ -1140,13 +1294,99 @@ input[type='range'] {
     transform: none;
   }
 }
+/* на телефоне ход времени — одна кнопка: каждое касание ставит следующий */
+@media (max-height: 480px), (max-aspect-ratio: 1/1) {
+  .dock {
+    --cw: 44px;
+    gap: 7px;
+    padding-left: calc(var(--sl) + 12px);
+    padding-right: calc(var(--sr) + 12px);
+  }
+  .dock fieldset {
+    max-width: none;
+  }
+  .dock legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dock [data-set='flow'] {
+    --n: 1 !important;
+  }
+  .dock [data-set='flow'] button:not(.sel) {
+    display: none;
+  }
+  .dock [data-set='flow'] button.sel {
+    --sun: #f2b84b;
+    background: none;
+    color: inherit;
+    gap: 1px;
+  }
+  .dock [data-set='flow'] .seg svg {
+    width: 17px;
+    height: 17px;
+  }
+  .dock [data-set='flow'] em {
+    display: block;
+  }
+  .dock [data-set='flow'] span {
+    text-align: center;
+    text-transform: lowercase;
+  }
+  .dock [data-set='flow'] em::first-letter {
+    text-transform: uppercase;
+  }
+  .dock .seg {
+    display: flex;
+    gap: 0;
+    padding: 2px;
+  }
+  .dock .seg button {
+    flex: 1 1 auto;
+    min-width: min(44px, 11.8vw);
+    height: 53px;
+    min-height: 0;
+    padding: 2px;
+    gap: 2px;
+    font-size: clamp(11.5px, 1.52vw, 14px);
+  }
+  .dock .seg svg {
+    width: 25px;
+    height: 25px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .dock .seg button {
+    font-size: clamp(10.5px, 3vw, 16px);
+  }
+  .how i {
+    display: none;
+  }
+}
 @media (max-height: 480px) {
   .logo {
     width: min(430px, 74vw, 70vh);
   }
   .poster {
+    gap: 8px;
+    max-width: none;
+    margin-top: calc(var(--st) + 4px);
+    margin-bottom: 4px;
+  }
+  .poster .logo {
+    width: min(430px, 74vw, 52vh);
+  }
+  .poster h2 {
+    font-size: clamp(28px, 11vh, 44px);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 9px;
-    max-width: min(520px, 60vw);
   }
   .sub {
     font-size: 17px;
@@ -1192,6 +1432,26 @@ input[type='range'] {
     <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.600" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" stroke="currentColor" stroke-width="4"/></symbol>
     <symbol id="i-fix" viewBox="0 0 24 24"><path d="M20.500 7.200a5 5 0 0 1-6.700 5.600L7 19.600a2 2 0 0 1-2.700-2.700l6.900-6.800a5 5 0 0 1 5.600-6.600l-2.900 3 .5 2.700 2.800.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <!-- время суток: солнце над одной и той же линией горизонта; погода и ход времени — тем же пером. --sun и --rain задаёт кнопка -->
+    <g id="cloud"><path d="M7 15h10.200a3.800 3.800 0 0 0 .5-7.570A5.600 5.600 0 0 0 7 8.100 3.500 3.500 0 0 0 7 15z"/></g>
+    <symbol id="t-dawn" viewBox="0 0 24 24"><path d="M7 18.500a5 5 0 0 1 10 0z" fill="var(--sun)"/><path d="M12 10.300V3.200M8.900 6.200 12 3.100l3.100 3.100M4.600 11.600l1.700 1.500M19.400 11.600l-1.700 1.500" fill="none" stroke="var(--sun)" stroke-width="1.900"/><path d="M2 18.500h20M7 22h10" stroke="currentColor" stroke-width="1.900"/></symbol>
+    <symbol id="t-morning" viewBox="0 0 24 24"><circle cx="12" cy="13" r="3.700" fill="var(--sun)"/><path d="M12 7.200V4.800M5.800 13H3.400M20.600 13h-2.400M7.600 8.600 5.900 6.900M16.400 8.600l1.700-1.700" fill="none" stroke="var(--sun)" stroke-width="1.900"/><path d="M2 20.500h20" stroke="currentColor" stroke-width="1.900"/></symbol>
+    <symbol id="t-day" viewBox="0 0 24 24"><circle cx="12" cy="9.500" r="4.300" fill="var(--sun)"/><path d="M12 3V.8M12 18.200V16M5.500 9.500H3.300M20.700 9.500h-2.200M7.400 4.900 5.800 3.300M16.600 4.900l1.600-1.600M7.400 14.100l-1.600 1.600M16.600 14.100l1.600 1.600" fill="none" stroke="var(--sun)" stroke-width="1.900"/><path d="M2 21.500h20" stroke="currentColor" stroke-width="1.900"/></symbol>
+    <symbol id="t-sunset" viewBox="0 0 24 24"><path d="M7 18.500a5 5 0 0 1 10 0z" fill="var(--sun)"/><path d="M12 3v7.100M8.900 7.100l3.100 3.100 3.100-3.100M4.600 11.600l1.700 1.500M19.400 11.600l-1.700 1.500" fill="none" stroke="var(--sun)" stroke-width="1.900"/><path d="M2 18.500h20M7 22h10" stroke="currentColor" stroke-width="1.900"/></symbol>
+    <symbol id="t-dusk" viewBox="0 0 24 24"><path d="M6 15.500a6 6 0 0 1 12 0" fill="none" stroke="var(--sun)" stroke-width="1.900" stroke-dasharray="2.600 2.200"/><path d="M2 15.500h20M6 19h12M9.500 22.300h5" stroke="currentColor" stroke-width="1.900"/><path d="M18.500 2.200l.9 2.300 2.300.9-2.300.9-.9 2.300-.9-2.300-2.300-.9 2.300-.9z" fill="currentColor"/></symbol>
+    <symbol id="t-night" viewBox="0 0 24 24"><path d="M17.600 13.400A7 7 0 1 1 9.600 3.300a5.800 5.800 0 0 0 8 10.100z" fill="var(--rain)"/><path d="M18 2.600l.8 2.100 2.100.8-2.100.8-.8 2.100-.8-2.100-2.100-.8 2.100-.8z" fill="currentColor"/><path d="M2 20.500h20" stroke="currentColor" stroke-width="1.900"/></symbol>
+    <symbol id="w-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.700" fill="var(--sun)"/><path d="M12 4.600V1.900M12 22.100v-2.700M4.600 12H1.900M22.100 12h-2.700M6.800 6.800 4.900 4.900M17.200 6.800l1.900-1.900M6.800 17.200l-1.900 1.900M17.200 17.200l1.900 1.900" fill="none" stroke="var(--sun)" stroke-width="1.900"/></symbol>
+    <symbol id="w-clearn" viewBox="0 0 24 24"><path d="M19.500 14.900A8.300 8.300 0 1 1 10 3.200a6.900 6.900 0 0 0 9.500 11.700z" fill="var(--rain)"/><path d="M18 3l.8 2.200L21 6l-2.200.8L18 9l-.8-2.200L15 6l2.200-.8z" fill="currentColor"/></symbol>
+    <symbol id="w-cloudy" viewBox="0 0 24 24"><path d="M5.850 10.950A3.600 3.600 0 1 1 11.980 8.090" fill="var(--sun)"/><path d="M8.400 2.900V1.200M2.900 8.400H1.200M4.500 4.500 3.300 3.300M12.300 4.500l1.200-1.200M4.500 12.300l-1.200 1.200" fill="none" stroke="var(--sun)" stroke-width="1.900"/><path d="M9.500 20.500h8.700a3.400 3.400 0 0 0 .4-6.780A5 5 0 0 0 9.100 14.500a3 3 0 0 0 .4 6z" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/></symbol>
+    <symbol id="w-cloudyn" viewBox="0 0 24 24"><path d="M5 12.400A5.600 5.600 0 0 1 8 2.200a4.700 4.700 0 0 0 4.300 6.500" fill="var(--rain)"/><path d="M9.500 20.500h8.700a3.400 3.400 0 0 0 .4-6.780A5 5 0 0 0 9.100 14.500a3 3 0 0 0 .4 6z" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/></symbol>
+    <symbol id="w-overcast" viewBox="0 0 24 24"><path d="M8.300 5.200a4.700 4.700 0 0 1 8.700 1.300 3.500 3.500 0 0 1 4.700 4" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" opacity=".6"/><use href="#cloud" y="4.700" fill="currentColor" fill-opacity=".32" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round" transform="translate(-1.300 0)"/></symbol>
+    <symbol id="w-rain" viewBox="0 0 24 24"><use href="#cloud" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/><path d="M8.200 17.600l-1.500 4.200M12.900 17.600l-1.500 4.200M17.600 17.600l-1.500 4.200" stroke="var(--rain)" stroke-width="2.100" stroke-linecap="round"/></symbol>
+    <symbol id="w-storm" viewBox="0 0 24 24"><use href="#cloud" fill="currentColor" fill-opacity=".32" stroke="currentColor" stroke-width="1.900" stroke-linejoin="round"/><path d="M13.600 10.300 9.700 16.600h3.900l-1.700 6 5-7.400h-3.700l2-4.900z" fill="var(--sun)"/><path d="M6.800 17.600l-1.400 3.900M19.300 17.600l-1.400 3.900" stroke="var(--rain)" stroke-width="2.100" stroke-linecap="round"/></symbol>
+    <symbol id="w-fog" viewBox="0 0 24 24"><path d="M5 5.500h9M8 10h13M3 14.500h14M7 19h11M18 5.500h1.500M3 10h1.500M20.500 14.500H21" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round"/></symbol>
+    <symbol id="w-mix" viewBox="0 0 24 24"><path d="M20.300 11.200A8.500 8.500 0 0 0 5.400 6.700M3.700 12.800a8.500 8.500 0 0 0 14.900 4.500" fill="none" stroke="currentColor" stroke-width="1.900"/><path d="M4.900 2.300v5h5M19.100 21.700v-5h-5" fill="none" stroke="currentColor" stroke-width="1.900"/><path d="M12 7.300c2.100 2.500 3 3.900 3 5.300a3 3 0 0 1-6 0c0-1.400.9-2.800 3-5.300z" fill="var(--rain)"/></symbol>
+    <symbol id="f-0" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.600"/></symbol>
+    <symbol id="f-1" viewBox="0 0 24 24"><path d="M7 4.200 19.500 12 7 19.800z" fill="currentColor"/></symbol>
+    <symbol id="f-2" viewBox="0 0 24 24"><path d="M2.500 5 12 12l-9.500 7zM12 5l9.500 7-9.500 7z" fill="currentColor"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M5 4v6h6M5.500 10a8 8 0 1 1-1.200 6" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
   </defs>
 </svg>
@@ -1206,11 +1466,11 @@ input[type='range'] {
   <section id="menu">
     <div class="poster">
       <h1><svg class="logo" role="img" aria-label="Тёмный бор"><use href="#logo"/></svg></h1>
-      <div><p class="sub">Ночной гравийный спецучасток</p><p class="facts" id="facts"></p></div>
-      <button id="go" class="plate"><span>Старт</span></button>
-      <div class="row"><button id="demo" class="line">Показать трассу</button><button data-open="opts" class="line">Настройки</button><claude-share></claude-share></div>
+      <div><p class="sub" id="sub"></p><p class="facts" id="facts"></p></div>
+      <div class="acts"><button id="go" class="plate"><span>Старт</span></button><div class="row"><button id="demo" class="line">Показать трассу</button><button data-open="opts" class="line">Настройки</button><claude-share></claude-share></div></div>
       <p id="howto" class="how"></p>
     </div>
+    <div class="cond dock"></div>
     <svg id="mmap" aria-hidden="true"></svg>
   </section>
 
@@ -1234,7 +1494,14 @@ input[type='range'] {
     <div id="gas" class="zone"><div class="ped"><div class="fill"></div><div class="holes"></div><em>0</em></div><span>Газ</span></div>
   </div>
 
-  <section id="pause" class="sheet"><h2>Пауза</h2><button class="plate" data-act="resume"><span>Продолжить</span></button><button class="line" data-act="restart">Начать заново</button><button class="line" data-open="opts">Настройки</button><button class="line" data-act="menu">В меню</button></section>
+  <section id="pause">
+    <div class="poster">
+      <h2>Пауза</h2>
+      <p class="sub" id="psub"></p>
+      <div class="acts"><button class="plate" data-act="resume"><span>Продолжить</span></button><div class="row"><button class="line" data-act="restart">Начать заново</button><button class="line" data-open="opts">Настройки</button><button class="line" data-act="menu">В меню</button></div></div>
+    </div>
+    <div class="cond dock"></div>
+  </section>
 
   <section id="fin" class="sheet wide scroll"><div class="res"><h2 id="ftitle">Финиш</h2><p id="ftime"></p><p id="fsub"></p><div class="row"><button class="plate" data-act="restart"><span>Ещё раз</span></button><button class="line" data-act="menu">В меню</button></div></div><ol id="ftable"></ol></section>
 
@@ -1246,6 +1513,7 @@ input[type='range'] {
     <label>Чувствительность руля <input id="o-sens" type="range" min=".6" max="1.8" step=".05" data-num="sens"></label>
     <fieldset data-set="gas"><legend>Газ и тормоз</legend><button data-v="slide">Ход пальца</button><button data-v="force" id="oforce">Сила нажатия</button></fieldset>
     <p class="hint" id="fhint"></p>
+    <div class="cond"></div>
     <fieldset data-set="assist"><legend>Помощь в управлении</legend><button data-v="2">Полная</button><button data-v="1">Лёгкая</button><button data-v="0">Без помощи</button></fieldset>
     <fieldset data-set="dmg"><legend>Повреждения</legend><button data-v="2">Полные</button><button data-v="1">Только кузов</button><button data-v="0">Выключены</button></fieldset>
     <fieldset data-set="q"><legend>Графика</legend><button data-v="-1">Авто</button><button data-v="0">Низкая</button><button data-v="1">Средняя</button><button data-v="2">Высокая</button></fieldset>
@@ -10383,16 +10651,19 @@ void main(){vec2 px=uGw.xy+vec2(v.x,1.-v.y)*uGw.zw;float x=(px.x-836.)/1000.,y=(
   }
 
   /* ── постановка машины на трассу ── */
-  function carReset(s, d = 0, keep = 0) {
+  function carReset(s, d = 0, keep = 0, turn = 0) {
     const C = CAR,
       t = trackAt(s, d),
       e = 1.27,
-      a = trackAt(s + e, d),
-      b = trackAt(s - e, d),
+      /* turn — поворот от направления дороги: в меню машина стоит наискосок */
+      tx = sin(t.psi + turn) * e,
+      tz = -cos(t.psi + turn) * e,
+      a = turn ? { x: t.x + tx, z: t.z + tz } : trackAt(s + e, d),
+      b = turn ? { x: t.x - tx, z: t.z - tz } : trackAt(s - e, d),
       ha = groundH(a.x, a.z, GN),
       hb = groundH(b.x, b.z, GN),
       y = (ha + hb) / 2 + 0.02,
-      q = qmul(qaxis(0, 1, 0, -t.psi), qaxis(1, 0, 0, atan2(ha - hb, 2 * e)));
+      q = qmul(qaxis(0, 1, 0, -t.psi - turn), qaxis(1, 0, 0, atan2(ha - hb, 2 * e)));
     C.q = [...q];
     rotFromQ(C.R, C.q);
     const R = C.R,
@@ -12286,7 +12557,10 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     head: [0, 0, 0],
     hv: [0, 0, 0],
     look: 0,
-    orb: -0.9,
+    orb: -0.9 /* время облёта; oc — середина дуги от носа машины, oa — её размах, wide — 1 в меню: камера дальше, неба больше */,
+    oc: -0.62,
+    oa: 0.95,
+    wide: 0,
     t: 0,
     fov: 56,
     init: true,
@@ -12513,22 +12787,22 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       /* облёт: камера ходит дугой перед машиной */
       V.orb += dt;
       const port = asp < 1,
-        a = -0.62 + 0.95 * sin(V.orb * 0.115),
+        a = V.oc + V.oa * sin(V.orb * 0.115),
         h = 0.95 + 0.55 * (0.5 + 0.5 * sin(V.orb * 0.083 + 1)),
-        d = (port ? 8.2 : 5.9) + 0.7 * sin(V.orb * 0.07),
+        d = (port ? lerp(8.2, 10.4, V.wide) : lerp(5.9, 6.6, V.wide)) + 0.7 * sin(V.orb * 0.07),
         hy = atan2(-R[6], R[8]) + a,
         x = o[0] + sin(hy) * d,
         z = o[2] - cos(hy) * d,
         y = max(o[1] + h, groundH(x, z, GN) + 0.4),
-        f = vnorm([o[0] - x, o[1] + 0.62 - y, o[2] - z]),
+        f = vnorm([o[0] - x, o[1] + 0.62 + 0.3 * V.wide - y, o[2] - z]),
         r = vnorm(vcross(f, [0, 1, 0]));
       /* текст стоит слева (на узком экране — внизу), поэтому машина уходит вправо или вверх */
       const sx = port ? 0 : min(0.24, 0.13 * asp),
-        sy = port ? 0.25 : 0;
+        sy = port ? lerp(0.25, 0.36, V.wide) : 0;
       CAM.p = [x, y, z];
       CAM.f = vnorm([f[0] - r[0] * sx, f[1] - sy, f[2] - r[2] * sx]);
       CAM.u = [0, 1, 0];
-      CAM.fov = (port ? 60 : 40) * DEG;
+      CAM.fov = (port ? 60 : lerp(40, 46, V.wide)) * DEG;
       CAM.near = 0.12;
     }
     RD.exp = damp(RD.exp, V.mode === 0 ? lerp(1.85, 1.25, ENV.day) : 1.25, V.init ? 99 : 6, max(dt, 0.016));
@@ -12587,7 +12861,22 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   const TOUCH = MOBILE || matchMedia('(any-pointer:coarse)').matches,
     IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   const SET = Object.assign(
-    { steer: TOUCH ? 'tilt' : 'keys', sens: 1, assist: TOUCH ? 2 : 1, q: -1, vol: 0.8, voice: 1, vib: 1, view: 1, gas: 'slide', inv: 0, dmg: 2 },
+    {
+      steer: TOUCH ? 'tilt' : 'keys',
+      sens: 1,
+      assist: TOUCH ? 2 : 1,
+      q: -1,
+      vol: 0.8,
+      voice: 1,
+      vib: 1,
+      view: 1,
+      gas: 'slide',
+      inv: 0,
+      dmg: 2,
+      tod: 'sunset',
+      wx: 'mix',
+      flow: 1,
+    },
     store.get('set', {}),
   );
   const saveSet = () => store.set('set', SET);
@@ -12922,6 +13211,8 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     KB = { steer: 0, gas: 0, brake: 0 };
   const kd = (...c) => (c.some(k => KEY[k]) ? 1 : 0);
   addEventListener('keydown', e => {
+    const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+    if (go && !(go[0] && e.target.matches?.('input')) && navMove(...go)) return e.preventDefault();
     if (e.repeat || e.ctrlKey || e.metaKey) return;
     if (e.code !== 'Escape' && e.target.closest?.('input,select')) return;
     KEY[e.code] = 1;
@@ -12967,11 +13258,15 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       b = max(b, c.buttons[6]?.value || 0);
       h = max(h, c.buttons[0]?.pressed || c.buttons[5]?.pressed ? 1 : 0);
       const now = [c.buttons[3]?.pressed, c.buttons[9]?.pressed, c.buttons[1]?.pressed, c.buttons[2]?.pressed];
-      if (now[0] && !GP.b[0]) toggleView();
-      if (now[1] && !GP.b[1]) onKey('Escape');
-      if (now[2] && !GP.b[2]) onKey('KeyR');
-      if (now[3] && !GP.b[3]) onKey('KeyF');
+      const hit = now.map((v, i) => v && !GP.b[i]),
+        s = GAME.state,
+        play = s === 'race' || s === 'count';
       GP.b = now;
+      if (!play) navPad(c, dt);
+      if (hit[1] && (s !== 'menu' || UI.classList.contains('opts'))) onKey('Escape');
+      if (play && hit[0]) toggleView();
+      if (play && hit[2]) onKey('KeyR');
+      if (play && hit[3]) onKey('KeyF');
       break;
     }
     IN.steer = clamp(st, -1, 1);
@@ -16244,6 +16539,271 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     UI.dataset.state = s;
     cv.classList.toggle('look', s === 'race' || s === 'count');
   }
+  /* ── Условия заезда: время суток, ход времени, погода ──
+     Выбор лежит в SET (tod, flow, wx), здесь он превращается в движение ENV. Час идёт к выбранному по короткой дуге
+     за пару секунд. «Меняется» ведёт режиссёр: следующая погода берётся из тех, что бывают после нынешней. */
+  const TOD = {
+      dawn: [4.75, 'Рассвет', 'Рассветный'],
+      morning: [6.7, 'Утро', 'Утренний'],
+      day: [13, 'День', 'Дневной'],
+      sunset: [18.7, 'Закат', 'Закатный'],
+      dusk: [20.2, 'Сумерки', 'Сумеречный'],
+      night: [23.4, 'Ночь', 'Ночной'],
+    },
+    SKIES = {
+      clear: ['Ясно', ''],
+      cloudy: ['Облачно', ' под облаками'],
+      overcast: ['Пасмурно', ' в пасмурную погоду'],
+      rain: ['Дождь', ' под дождём'],
+      storm: ['Гроза', ' в грозу'],
+      fog: ['Туман', ' в тумане'],
+      mix: ['Меняется', ', погода меняется'],
+    },
+    /* игровых часов за секунду: сутки за 24 минуты или за 6 */
+    FLOWS = [0, 1 / 60, 1 / 15],
+    FLOWN = ['Стоит', 'Идёт', 'Быстро'];
+  if (!Object.hasOwn(TOD, SET.tod)) SET.tod = 'sunset';
+  if (!Object.hasOwn(SKIES, SET.wx)) SET.wx = 'mix';
+  if (!(FLOWS[SET.flow] >= 0)) SET.flow = 1;
+  /* В меню машина стоит на поляне: дорога там идёт точно на закат, и неба видно больше всего.
+     shot — откуда снимает камера в каждый час (азимут от машины): так свет всегда ложится красиво */
+  const SPOT = {
+      s: 1742,
+      d: 0,
+      turn: -1.95,
+      shot: [
+        [-0.6, 140],
+        [2, 190],
+        [4.75, 242],
+        [6.7, 235],
+        [10, 170],
+        [13, 145],
+        [18.7, 124],
+        [20.2, 128],
+        [23.4, 140],
+        [26, 190],
+      ],
+    },
+    CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  /* h — выбранный час; a, d, u, T — переход к нему: откуда, на сколько часов, какая доля пройдена, за сколько секунд; t — секунд после
+     перехода; was — прошлая погода, next — секунд до перемены, q — перемены, назначенные заранее; live — сколько секунд показывать переход
+     на паузе; hand — условия поставила проверка, не трогать */
+  const COND = { set: { tod: 1, flow: 1, wx: 1 }, h: 0, a: 0, d: 0, u: 1, T: 1, t: 0, was: '', next: 0, q: [], live: 0, hand: false, key: '' };
+  /* что бывает после чего, с какой вероятностью; туман приходит на рассвете, реже ночью */
+  const AFTER = {
+    clear: { cloudy: 1 },
+    cloudy: { rain: 5, overcast: 3, clear: 2 },
+    overcast: { rain: 7, cloudy: 3 },
+    rain: { storm: 5, cloudy: 3, overcast: 1 },
+    storm: { rain: 1 },
+    fog: { cloudy: 1, clear: 1 },
+  };
+  /* перемены в меню и в показе трассы: погода, за сколько секунд придёт, через сколько следующая */
+  const SHOWS = {
+    menu: 'cloudy 9 15,overcast 8 9,rain 8 14,storm 7 15,rain 8 7,cloudy 9 13,clear 9 15',
+    demo: 'cloudy 12 30,rain 16 42,storm 14 36,rain 14 26,cloudy 18 50,clear 20 60',
+  };
+  const mixShow = k => SHOWS[k].split(',').map(t => t.split(' ').map((v, i) => (i ? +v : v)));
+  function mixNext() {
+    const C = COND,
+      E = ENV,
+      L = { ...AFTER[E.wx] };
+    if (E.h > 3 && E.h < 7.5 && E.wx !== 'rain' && E.wx !== 'storm') L.fog = E.wx === 'fog' ? 0 : 4;
+    else if (E.night > 0.6 && E.wx === 'clear') L.fog = 0.25;
+    /* не топтаться между двумя погодами: назад сразу не возвращаемся, если есть куда ещё */
+    if (Object.keys(L).length > 1) delete L[C.was];
+    let r = rnd0() * Object.values(L).reduce((a, b) => a + b, 0),
+      w = '';
+    for (const k in L) if (((w = k), (r -= L[k]) < 0)) break;
+    return [w, 12 + 13 * rnd0(), 40 + 50 * rnd0()];
+  }
+  function mixStep(dt) {
+    const C = COND,
+      E = ENV;
+    if ((C.next -= dt) > 0) return;
+    if (!C.q.length && GAME.state === 'menu') C.q = mixShow('menu');
+    C.was = E.wx;
+    [E.wx, E.tau, C.next] = C.q.shift() || mixNext();
+  }
+  const shotAt = h => {
+    const L = SPOT.shot;
+    if (h > 23.4) h -= 24;
+    let i = 1;
+    while (i < L.length - 1 && h > L[i][0]) i++;
+    return wrapPi(lerp(L[i - 1][1], L[i][1], smooth(L[i - 1][0], L[i][0], h)) * DEG - atan2(-CAR.R[6], CAR.R[8]));
+  };
+  /* начало заезда, показа или меню: всё сразу на своих местах, кадр в этот миг ещё тёмный */
+  function condReset(how) {
+    const C = COND,
+      E = ENV;
+    Object.assign(C, { hand: false, u: 1, t: 0, live: 0, was: '', q: [], key: '' });
+    E.h = C.h = TOD[SET.tod][0];
+    E.rate = 0;
+    E.wx = SET.wx;
+    if (SET.wx === 'mix') {
+      const r = rnd0();
+      E.wx = SET.tod === 'dawn' && r < 0.35 ? 'fog' : r < 0.65 || how ? 'clear' : 'cloudy';
+      if (how) C.q = mixShow(how);
+      /* первый перелом виден через 25–45 секунд */
+      C.next = how ? 14 : 20 + 18 * rnd0();
+    }
+    envStep(0, 1);
+    if (how === 'menu') VIEW.oc = shotAt(E.h);
+    condText();
+  }
+  function condGo(h) {
+    const C = COND;
+    C.h = h;
+    C.a = ENV.h;
+    C.d = ((h - ENV.h + 36) % 24) - 12;
+    C.u = 0;
+    C.T = CALM ? 0.4 : 1.6 + 0.11 * abs(C.d);
+  }
+  /* игрок сменил условия: в меню, на паузе или на ходу */
+  function condApply(k) {
+    const C = COND,
+      s = GAME.state;
+    C.hand = false;
+    C.live = 3.8;
+    if (k === 'wx') {
+      if (SET.wx === 'mix') Object.assign(C, { q: [], was: '', next: s === 'menu' ? 0.3 : 5 });
+      else ENV.wx = SET.wx;
+      ENV.tau = s === 'race' ? 5 : 1.9;
+    } else if (k === 'tod' || s === 'menu') condGo(TOD[SET.tod][0]);
+    condText();
+  }
+  /* T и G: следующий час суток после того, что сейчас на часах, и следующая погода по списку */
+  function condNext(k) {
+    const L = Object.keys(k === 'tod' ? TOD : SKIES);
+    if (k === 'tod') SET.tod = L.map(n => [(TOD[n][0] - (COND.u < 1 ? COND.h : ENV.h) + 23.75) % 24, n]).sort((a, b) => a[0] - b[0])[0][1];
+    else SET.wx = L[(L.indexOf(SET.wx) + 1) % L.length];
+    saveSet();
+    condApply(k);
+    syncOpts();
+    if (GAME.state !== 'menu')
+      toast(k === 'tod' ? `${TOD[SET.tod][1]}, ${clock(COND.h)}` : SET.wx === 'mix' ? 'Погода меняется' : SKIES[SET.wx][0], 1500);
+  }
+  /* каждый кадр перед envStep: ведёт часы и погоду */
+  function condStep(dt) {
+    const C = COND,
+      E = ENV,
+      s = GAME.state;
+    if (C.hand) return;
+    E.rate = 0;
+    if (C.u < 1) {
+      C.u = min(1, C.u + dt / C.T);
+      C.t = 0;
+      E.h = (C.a + C.d * smooth(0, 1, C.u) + 48) % 24;
+    } else if (s === 'menu') {
+      /* в меню час не уходит от выбранного: идёт вперёд со своей скоростью, потом так же назад */
+      C.t += dt;
+      E.h = (C.h + FLOWS[SET.flow] * 36 * (0.5 - 0.5 * cos((C.t * TAU) / 113)) + 24) % 24;
+    } else if (s === 'race' || s === 'fin') E.rate = FLOWS[SET.flow];
+    if (SET.wx === 'mix' && (s === 'menu' || s === 'race' || s === 'fin')) mixStep(dt);
+    if (s === 'menu') {
+      /* здесь земля намокает и сохнет на глазах */
+      E.wet = damp(E.wet, smooth(0, 0.35, E.rn), E.rn > 0.05 ? 1.6 : 0.9, dt);
+      E.pud = damp(E.pud, E.rn, 1.1, dt);
+      VIEW.oc += wrapPi(shotAt(E.h) - VIEW.oc) * (1 - exp((CALM ? -99 : -2) * dt));
+    }
+    if (s === 'menu' || s === 'pause') condShow();
+  }
+  /* какая погода на самом деле: по небу, а не по цели */
+  const wxNow = () => {
+    const E = ENV;
+    return E.rn > 0.12 ? (E.st > 0.45 ? 'storm' : 'rain') : E.fg > 0.5 ? 'fog' : E.cl > 0.82 ? 'overcast' : E.cl > 0.34 ? 'cloudy' : 'clear';
+  };
+  /* ночью в просветах не солнце, а луна */
+  const wxIcon = w => `#w-${w}${ENV.el < -4 && (w === 'clear' || w === 'cloudy') ? 'n' : ''}`;
+  const clock = h => {
+    const m = floor(h * 60 + 0.01) % 1440;
+    return `${floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  };
+  /* Полоса «путь солнца»: остановки через равные промежутки, между ними время растянуто; высота — настоящая высота солнца */
+  const ARC = (() => {
+    const H = Object.values(TOD).map(v => v[0]),
+      m = ((H[5] + H[0] + 24) / 2) % 24,
+      P = [[m, 0], ...H.map((h, i) => [h, (i + 0.5) / 6]), [m + 24, 1]].map(([h, x]) => {
+        const e = Math.asin(skyDir(h, 12 * DEG)[1]) / DEG;
+        return [h, x, e > 0 ? 0.74 - 0.72 * pow(e / 41, 0.75) : 0.74 + 0.26 * pow(-e / 18, 0.8)];
+      });
+    return h => {
+      if (h < m) h += 24;
+      let i = 1;
+      while (i < P.length - 1 && h > P[i][0]) i++;
+      const [a, b] = [P[i - 1], P[i]],
+        p = P[i - 2] || a,
+        q = P[i + 1] || b,
+        t = sat((h - a[0]) / (b[0] - a[0])),
+        d = b[1] - a[1],
+        k0 = ((b[2] - p[2]) / (b[1] - p[1])) * d,
+        k1 = ((q[2] - a[2]) / (q[1] - a[1])) * d,
+        t2 = t * t,
+        t3 = t2 * t;
+      return [lerp(a[1], b[1], t), (2 * t3 - 3 * t2 + 1) * a[2] + (t3 - 2 * t2 + t) * k0 + (3 * t2 - 2 * t3) * b[2] + (t3 - t2) * k1];
+    };
+  })();
+  function condBuild() {
+    const line = [];
+    for (let i = 0; i <= 96; i++) {
+      /* 2,075 — середина ночи: здесь полоса начинается и кончается */
+      const [x, y] = ARC((((TOD.night[0] + TOD.dawn[0] + 24) / 2) % 24) + (i / 96) * 23.999);
+      line.push([x * 600, y * 100]);
+    }
+    const D = L => L.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L'),
+      arc = `<div class="arc" aria-hidden="true"><svg viewBox="0 0 600 100" preserveAspectRatio="none"><linearGradient id="gday" x2="0" y2="1"><stop stop-color="#f2b84b" stop-opacity=".5"/><stop offset="1" stop-color="#f2b84b" stop-opacity=".04"/></linearGradient><path d="M0 74L${D(line.map(p => [p[0], min(p[1], 74)]))}L600 74z" fill="url(#gday)"/><path d="M0 74H600" stroke="#f1efe8" stroke-opacity=".4" vector-effect="non-scaling-stroke"/><path d="M${D(line)}" fill="none" stroke="#f1efe8" stroke-opacity=".8" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><i></i></div>`,
+      set = (k, t, L, top = '') =>
+        `<fieldset data-set="${k}" style="--n:${L.length}"><legend>${t}</legend>${top}<div class="seg">` +
+        L.map(
+          ([v, i, n]) => `<button data-v="${v}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${i}"/></svg><span>${n}</span></button>`,
+        ).join('') +
+        '</div></fieldset>';
+    for (const e of document.querySelectorAll('.cond'))
+      e.innerHTML =
+        set(
+          'tod',
+          'Время суток <b></b>',
+          Object.keys(TOD).map(k => [k, 't-' + k, TOD[k][1]]),
+          e.closest('#menu') ? arc : '',
+        ) +
+        set(
+          'flow',
+          'Ход времени',
+          FLOWN.map((n, i) => [i, 'f-' + i, '<em>Время </em>' + n]),
+        ) +
+        set(
+          'wx',
+          'Погода <b></b>',
+          Object.keys(SKIES).map(k => [k, 'w-' + k, SKIES[k][0]]),
+        );
+  }
+  /* подписи, которые меняются только от выбора */
+  function condText() {
+    $('sub').textContent = `${TOD[SET.tod][2]} гравийный спецучасток${SKIES[SET.wx][1]}`;
+    $('facts').textContent =
+      `${((TR.finish - TR.start) / 1000).toFixed(1).replace('.', ',')} км, ${TR.corners.length} поворотов` +
+      (BEST ? `, ваш рекорд ${fmt(BEST.t)}` : '');
+  }
+  /* часы, нынешняя погода и солнце на полосе: пока открыто меню или пауза */
+  function condShow() {
+    const E = ENV,
+      menu = GAME.state === 'menu',
+      w = wxNow(),
+      key = [GAME.state, clock(E.h), w, SET.wx, E.wet > 0.35].join();
+    if (menu) {
+      const m = document.querySelector('#menu .arc i').style,
+        [x, y] = ARC(E.h);
+      m.left = (x * 100).toFixed(2) + '%';
+      m.top = (y * 100).toFixed(1) + '%';
+      m.setProperty('--c', E.el < -1.5 ? '#a9c9ec' : E.el < 9 ? '#ff9f45' : '#ffd97a');
+    }
+    if (key === COND.key) return;
+    COND.key = key;
+    const [a, , b] = document.querySelectorAll(`#${GAME.state} .cond legend`);
+    a.lastElementChild.textContent = clock(E.h);
+    b.lastElementChild.textContent = SET.wx === 'mix' ? 'сейчас ' + SKIES[w][0].toLowerCase() : '';
+    if (!menu) $('psub').textContent = `${clock(E.h)}, ${SKIES[w][0].toLowerCase()}, дорога ${E.wet > 0.35 ? 'мокрая' : 'сухая'}`;
+  }
   let toastT = 0;
   const toast = (t, ms = 4200) => {
     $('toast').textContent = t;
@@ -16262,11 +16822,13 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     UI.dataset.steer = LAY.on ? LAY.mode : TOUCH ? steerMode() : 'keys';
     UI.dataset.view = SET.view;
     padsApply();
-    $('howto').textContent = TOUCH
-      ? steerMode() === 'tilt'
-        ? 'Наклоняйте телефон, как руль. Справа газ, слева тормоз и ручник: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.'
-        : 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец, тем сильнее. Остановились и держите тормоз — машина поедет назад. Палец по пустому месту вращает камеру.'
-      : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, F — ремонт, Esc — пауза. Мышь вращает камеру, колесо приближает. Геймпад работает сразу.';
+    const L = steerMode();
+    $('howto').innerHTML =
+      L === 'tilt'
+        ? 'Наклоняйте телефон, как руль. Справа газ, слева тормоз и ручник: чем выше палец, тем сильнее. <i>Остановились и держите тормоз — машина поедет назад. Палец по пустому месту экрана вращает камеру.</i>'
+        : L === 'touch'
+          ? 'Слева руль: ведите пальцем вбок. Справа газ и тормоз: чем выше палец, тем сильнее. <i>Остановились и держите тормоз — машина поедет назад. Палец по пустому месту вращает камеру.</i>'
+          : 'Стрелки или WASD — руль, газ и тормоз; остановились и держите тормоз — машина поедет назад. Пробел — ручник, C — вид, R — вернуться на трассу, F — ремонт, T — время суток, G — погода, Esc — пауза. Мышь вращает камеру, колесо приближает. Геймпад работает сразу.';
   }
   function onTilt() {
     syncUi();
@@ -16396,6 +16958,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       hint: 0,
     });
     mudReset(0.03, 1);
+    condReset(demo ? 'demo' : '');
     VIEW.mode = SET.view;
     RD.fade = 0;
     carToRender(0.016);
@@ -16424,19 +16987,19 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   }
   function toMenu() {
     healCar();
-    carReset(TR.start);
+    carReset(SPOT.s, SPOT.d, 0, SPOT.turn);
     restoreProps();
     CAR.hold = true;
     mudReset(0.635, 0);
+    setState('menu');
+    condReset('menu');
     VIEW.mode = 2;
-    VIEW.orb = 14;
+    VIEW.orb = 0;
+    VIEW.oa = 0.12;
+    VIEW.wide = 1;
     carToRender(0.016);
     camSnap();
     RD.fade = 0;
-    $('facts').textContent =
-      `${((TR.finish - TR.start) / 1000).toFixed(1).replace('.', ',')} км, ${TR.corners.length} поворотов` +
-      (BEST ? `, ваш рекорд ${fmt(BEST.t)}` : '');
-    setState('menu');
     syncUi();
     padHint();
   }
@@ -16444,6 +17007,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (GAME.state !== 'race' && GAME.state !== 'count') return;
     GAME.resume = GAME.state;
     setState('pause');
+    COND.key = '';
+    condShow();
+    document.querySelector('#pause .plate').focus({ preventScroll: true });
     try {
       speechSynthesis?.cancel();
     } catch {}
@@ -16497,8 +17063,78 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       if (s === 'race' && !GAME.demo) rescue();
     } else if (c === 'KeyF') {
       if ($('bfix').classList.contains('on')) repair();
+    } else if (c === 'KeyT' || c === 'KeyG') {
+      if (s !== 'load' && s !== 'fin') condNext(c === 'KeyT' ? 'tod' : 'wx');
     } else if ((c === 'Enter' || c === 'NumpadEnter') && s === 'menu' && document.activeElement?.tagName !== 'BUTTON') pressStart(false);
   }
+
+  /* ── Меню с клавиатуры и геймпада ──
+     Стрелки, крестовина и стик ведут по кнопкам; в ряду, где выбирают одно из нескольких, соседняя кнопка сразу и выбирается */
+  const NAV = { x: 0, y: 0, t: 0, b: [] };
+  const navList = () => {
+    const s = UI.classList.contains('opts') ? 'opts' : GAME.state;
+    if (LAY.on || !['opts', 'menu', 'pause', 'fin'].includes(s)) return [];
+    return [...$(s).querySelectorAll('button,input')].filter(e => !e.disabled && e.offsetParent);
+  };
+  function navMove(dx, dy) {
+    const L = navList(),
+      a = document.activeElement;
+    if (!L.length) return false;
+    UI.classList.add('nav');
+    if (!L.includes(a)) {
+      (L.find(e => e.matches('.plate') && !e.closest('#opts')) || L[0]).focus();
+      return true;
+    }
+    if (dx && a.matches('input')) {
+      a[dx > 0 ? 'stepUp' : 'stepDown'](2);
+      a.dispatchEvent(new Event('input'));
+      return true;
+    }
+    const A = a.getBoundingClientRect(),
+      off = (p, q, r, s) => max(0, r - q, p - s),
+      row = a.closest('fieldset');
+    let b = null,
+      D = 1e9;
+    for (const e of L) {
+      const r = e.getBoundingClientRect(),
+        x = r.x + r.width / 2 - A.x - A.width / 2,
+        y = r.y + r.height / 2 - A.y - A.height / 2,
+        along = dx ? x * dx : y * dy,
+        /* кнопка напротив ближе той, что наискосок; вбок с ряда на ряд не прыгаем */
+        side = dx ? off(A.y, A.bottom, r.y, r.bottom) * 9 : off(A.x, A.right, r.x, r.right) * 2 + abs(x) * 0.1;
+      if (along < 4 || (dx && side > 40) || along + side >= D) continue;
+      D = along + side;
+      b = e;
+    }
+    if (!b) return true;
+    const f = b.closest('fieldset');
+    if (f && f !== row) b = f.querySelector('.sel') || b;
+    b.focus();
+    if (f && f === row && f.dataset.set && dx) b.click();
+    return true;
+  }
+  /* A нажимает, B — назад, Start в меню начинает заезд */
+  function navPad(c, dt) {
+    const N = NAV,
+      on = i => !!c.buttons[i]?.pressed,
+      ax = c.axes[0] || 0,
+      ay = c.axes[1] || 0,
+      y = on(13) || ay > 0.55 ? 1 : on(12) || ay < -0.55 ? -1 : 0,
+      x = y ? 0 : on(15) || ax > 0.55 ? 1 : on(14) || ax < -0.55 ? -1 : 0,
+      same = x === N.x && y === N.y,
+      b = [on(0), on(1), on(9)];
+    N.t = same ? N.t - dt : 0.4;
+    if ((x || y) && (!same || N.t < 0)) {
+      if (same) N.t = 0.14;
+      navMove(x, y);
+    }
+    if (b[0] && !N.b[0]) navList().includes(document.activeElement) ? document.activeElement.click() : navMove(0, 1);
+    if (b[1] && !N.b[1] && GAME.state !== 'menu') onKey('Escape');
+    else if (b[1] && !N.b[1]) closeOpts();
+    if (b[2] && !N.b[2] && GAME.state === 'menu' && !UI.classList.contains('opts')) pressStart(false);
+    Object.assign(N, { x, y, b });
+  }
+  addEventListener('pointerdown', () => UI.classList.remove('nav'), true);
 
   /* ── Стенограмма ── */
   function showNote() {
@@ -16612,6 +17248,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       G.fin += dt;
       I = { steer: C.kmh > 5 ? a.steer : 0, gas: 0, brake: C.kmh > 3 ? 0.42 : 0.2, hand: C.kmh < 4 ? 1 : 0, revHold: 0 };
     }
+    condStep(dt);
     envStep(dt);
     physFrame(dt, I);
     shifter(dt, I);
@@ -16679,6 +17316,9 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       old = BEST;
     setState('fin');
     VIEW.orb = 9;
+    VIEW.oc = -0.62;
+    VIEW.oa = 0.95;
+    VIEW.wide = 0;
     camSnap();
     beep(880, 0.16, 0.2);
     setTimeout(() => beep(1320, 0.4, 0.2), 170);
@@ -16990,7 +17630,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function padHint() {
     if (!PADS[padKey(steerMode())]) return;
     const e = $('howto');
-    e.textContent = e.textContent
+    e.innerHTML = e.innerHTML
       .replace('Слева руль', 'Руль')
       .replace('Справа газ, слева тормоз и ручник', 'Газ и тормоз на экране')
       .replace('Справа газ', 'Газ');
@@ -17011,7 +17651,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     LAY.pt.clear();
     UI.classList.remove('opts');
     UI.classList.add('lay');
-    /* из главного меню показываем машину на старте тем видом, который будет в заезде */
+    /* из главного меню показываем машину тем видом, который будет в заезде */
     if (GAME.state === 'menu') {
       VIEW.mode = SET.view;
       camSnap();
@@ -17314,7 +17954,11 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   }
   function syncOpts() {
     for (const f of document.querySelectorAll('fieldset[data-set]'))
-      for (const b of f.querySelectorAll('button')) b.classList.toggle('sel', String(SET[f.dataset.set]) === b.dataset.v);
+      for (const b of f.querySelectorAll('button')) {
+        const on = String(SET[f.dataset.set]) === b.dataset.v;
+        b.classList.toggle('sel', on);
+        b.setAttribute('aria-pressed', on);
+      }
     for (const i of document.querySelectorAll('input[data-num]')) i.value = SET[i.dataset.num];
     const st = document.querySelector('[data-set=steer]');
     st.style.display = TOUCH ? '' : 'none';
@@ -17337,6 +17981,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     $('fhint').previousElementSibling.style.display = TOUCH ? '' : 'none';
   }
   function bindUi() {
+    condBuild();
     bindTouch();
     $('go').onclick = () => pressStart(false);
     $('demo').onclick = () => pressStart(true);
@@ -17392,10 +18037,17 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       f.addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b || b.disabled) return;
-        const k = f.dataset.set,
-          v = b.dataset.v;
+        const k = f.dataset.set;
+        let v = b.dataset.v;
+        /* на телефоне видна только нынешняя скорость времени: касание ставит следующую */
+        if (k === 'flow' && [...b.parentNode.children].every(x => x === b || !x.offsetParent)) {
+          v = (+v + 1) % FLOWS.length;
+          f.querySelector(`[data-v="${v}"]`).classList.add('sel');
+          f.querySelector(`[data-v="${v}"]`).focus({ preventScroll: true });
+        }
         SET[k] = isNaN(v) ? v : +v;
         saveSet();
+        if (k in COND.set) condApply(k);
         if (k === 'steer' && v === 'tilt') {
           TILT.state = 'idle';
           askMotion().then(() => {
@@ -17431,6 +18083,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       }
     });
     addEventListener('pagehide', pauseGame);
+    syncOpts();
   }
 
   /* ── Загрузка по шагам, чтобы полоса прогресса двигалась ── */
@@ -17601,11 +18254,18 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     if (still) {
       readInput(dt);
       audioUpdate(dt, false);
-      if (redraw > 0) {
-        redraw--;
+      /* на паузе меняют погоду или час: пока идёт переход, картинка живёт, машина стоит */
+      const live = COND.live > 0 && s === 'pause' && !need && !LAY.on;
+      if (live) {
+        COND.live -= dt;
+        condStep(dt);
+        envStep(dt);
+      }
+      if (redraw > 0 || live) {
+        redraw = max(0, redraw - 1);
         resize();
         camUpdate(0, RD.w / RD.h);
-        renderFrame(0.001);
+        renderFrame(live ? dt : 0.001);
       }
       return;
     }
@@ -17658,7 +18318,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     resize(true);
     bindUi();
     /* пробные кадры из кабины и сзади, на целой машине и на битой: драйвер дособирает программы до старта, а не в первом повороте */
-    envStep(0, 1);
+    condReset();
     carReset(TR.start);
     healCar();
     carToRender(0.016);
@@ -17804,8 +18464,18 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     SYN,
     prog,
     progFinish,
-    /* поставить час и погоду сразу: __g.env(18.7, 'rain') */
+    COND,
+    TOD,
+    SKIES,
+    SPOT,
+    condReset,
+    condApply,
+    condStep,
+    wxNow,
+    /* поставить час и погоду сразу: __g.env(18.7, 'rain'). До следующего старта или меню время стоит и погода не меняется */
     env(h, wx = ENV.wx) {
+      COND.hand = true;
+      ENV.rate = 0;
       ENV.h = h;
       ENV.wx = wx;
       envStep(0, 1);
