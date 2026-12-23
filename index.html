@@ -5082,7 +5082,7 @@ void main(){
  /* отражения воды рисует отдельный проход (маска — отрицательная альфа); в зеркале хватает простых.
     В дождь маска двойная: до −0,5 — плёнка на камнях, ниже — стоячая вода */
  float film=wl*road*clamp((.34+.26*cmp+.42*fill)*(.55+1.1*(st*.55+n2.r*.45)),0.,1.)*mix(cav,1.,.4),rf=damp*.35,dry=uWt>.5?1.-pud:1.,mk=pud;vec3 nr=n;
- if(uWx.x>0.){rf=max(rf*(1.-road),film);nr=normalize(mix(n,N,.65*wl));
+ if(uWx.x>0.){rf=max(rf*(1.-road*smoothstep(0.,.1,uWx.x)),film);nr=normalize(mix(n,N,.65*wl));
 #ifndef LOWQ
   mk=mix(film*.5,.5+.5*pud,smoothstep(0.,.25,pud));if(uWt>.5)dry*=1.-road;
 #endif
@@ -10228,7 +10228,7 @@ void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;flo
   const GW = { x: 240, y: 45, w: 1840, h: 545 }; /* область образца, покрытая текстурой */
   /* ang — угол щётки, рад; spd — её угловая скорость со знаком, рад/с; t — фаза взмаха 0…1, −1 — стоит; film — сколько воды на стекле 0…1;
      hits — сколько крупных капель ударило за кадр. Эти поля читает и звук */
-  const GLS = { ang: 2 * DEG, spd: 0, t: -1, film: 0, hits: 0, dirt: 0, last: 0, q: [], dyn0: 0 };
+  const GLS = { ang: 2 * DEG, spd: 0, t: -1, film: 0, hits: 0, dirt: 0, last: 0, q: [], dyn0: 0, fresh: 0 };
   const WIP = [
     { x: -0.5, s: -0.09, L: 0.6 },
     { x: 0.17, s: -0.09, L: 0.59 },
@@ -11132,7 +11132,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     WL.i.fill(W.i0);
     G.t = -1;
     G.ang = 2 * DEG;
-    W.dry = W.cold = 1;
+    W.dry = W.cold = G.fresh = 1;
     for (const f of [G.f, G.tf]) {
       if (!f) continue;
       target(f);
@@ -13916,7 +13916,7 @@ void main(){vec4 f=uIVP*vec4(vec3(v,texture(uDp,v).r)*2.-1.,1.);vec3 E=f.xyz/f.w
   float w0=.0015/(ds*uRq.x),w=max(w0,.75),k=(x-cx-.5-(r1-.5)*.6)*cp/w,a=exp(-k*k)*4.*fy*(1.-fy)*min(w0/w*1.7,1.)*smoothstep(2.,5.,cp)*smoothstep(62.,40.,ds)*(.45+.55*r1)*.62;
   s+=vec4(drop(uEye+D*ds,D),.42)*a*(1.-s.a);}
  /* занавеси дождя: дальний лес то проступает, то тонет */
- float az=atan(D.x,-D.z)*.159155,n=texture(uNz,vec2(az*5.+uRw.x*.0012,D.y*.5+uT*.045)).r*.6+texture(uNz,vec2(az*19.-uRw.y*.002,D.y*.8+uT*.16)).g*.4,h=uRq.z*smoothstep(16.,95.,L)*(.06+.42*smoothstep(.34,.70,n));
+ float az=atan(D.x,-D.z)*.159155,n=textureLod(uNz,vec2(az*5.+uRw.x*.0012,D.y*.5+uT*.045),1.).r*.6+textureLod(uNz,vec2(az*19.-uRw.y*.002,D.y*.8+uT*.16),1.).g*.4,h=uRq.z*smoothstep(16.,95.,L)*(.06+.42*smoothstep(.34,.70,n));
  s+=vec4(fogK(D)*h,h)*(1.-s.a);o=s;}`;
   /* Всплески капель у земли: aI — точка и миг падения. Корона из брызг и расходящийся ободок */
   const VS_SPL =
@@ -15273,6 +15273,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
    Каждая группа — объект в SND: *prep() считает заготовки по частям, wire(n) собирает узлы,
    tick(p, set) ведёт их за физикой 30 раз в секунду, on(k, a, pan, p) отвечает на события. */
   const SND = [];
+  /* смолкает гром прошлого заезда (раздел 16) */
+  let stormHush = () => {};
   const SR = 44100;
   /* настоящие записи (CC0) лежат в странице сжатыми; AU.rec[имя] — массив каналов Float32Array */
   const rec = (k, ch = 0) => {
@@ -17590,6 +17592,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         this.wet = damp(this.wet, f, f > this.wet ? 9 : 0.9, dt);
         const wet = this.wet,
           dry = 1 - wet;
+        /* новый заезд: щётки уже лежат на месте, стучать нечему */
+        if (G.fresh) this.d = G.fresh = 0;
         /* скорость сменила знак — это край взмаха */
         const turn = go && this.d && w * this.d < 0;
         if (turn || (!go && this.d)) {
@@ -17922,7 +17926,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           heavy = smooth(0.35, 1, rn),
           some = smooth(0.02, 0.4, rn);
         /* вода на ветках: набирается за минуту дождя, после него капает ещё десятки секунд */
-        this.br = damp(this.br, rn > 0.12 ? 1 : 0, rn > 0.12 ? 0.25 : 0.035, dt);
+        this.br = min(damp(this.br, rn > 0.12 ? 1 : 0, rn > 0.12 ? 0.25 : 0.035, dt), sat(E.wet * 6));
         const a = inside ? 1 : 0,
           hush = 1 - 0.45 * smooth(3, 24, v);
         this.rA.run(set, dt, a * some * (0.43 - 0.14 * heavy) * (0.7 + 0.5 * w), 0.96, 0.15);
@@ -18222,6 +18226,14 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       if (!isFinite(s.a)) return;
       s.b = stereo(O[0], O[1], sr);
     }
+    stormHush = () => {
+      for (const s of AU.storm)
+        if (s.s) {
+          s.v.gain.setTargetAtTime(0, AU.c.currentTime, 0.06);
+          s.s.stop(AU.c.currentTime + 0.4);
+        }
+      AU.storm = [];
+    };
     HOOK.bolt.push((d, az, k) => {
       if (!AU.wired || SET.vol < 0.02) return;
       const s = { d, az, k, t: d / 340 };
@@ -18252,8 +18264,13 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               if (!s.g) s.end = 1;
               continue;
             }
+            /* звук прерван звонком или другой вкладкой: раскаты не копятся */
+            if (this.c.state !== 'running') {
+              s.end = 1;
+              continue;
+            }
             const c = this.c,
-              g = c.createGain(),
+              g = (s.v = c.createGain()),
               q = (s.p = this.pan(x, g)),
               b = (s.s = c.createBufferSource());
             b.buffer = s.b;
@@ -19605,9 +19622,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   const refAt = s => {
     const x = clamp((s - TR.start) / 100, 0, 39.99),
       i = floor(x),
-      b = BEST[road()],
       k = REFK * slow(),
-      g = j => (b ? (b.sp[j] ?? b.t) : REFT[j] * k);
+      /* дорога мокнет по ходу заезда: с сухого рекорда на мокрый сравнение переходит плавно */
+      at = (r, j) => (BEST[r] ? (BEST[r].sp[j] ?? BEST[r].t) : REFT[j] * k),
+      m = smooth(0.2, 0.5, wetAvg()),
+      g = j => lerp(at('dry', j), at('wet', j), m);
     return lerp(g(i), g(i + 1), x - i);
   };
   function setState(s) {
@@ -19638,8 +19657,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     /* игровых часов за секунду: сутки за 24 минуты или за 6 */
     FLOWS = [0, 1 / 60, 1 / 15],
     FLOWN = ['Стоит', 'Идёт', 'Быстро'];
-  if (!Object.hasOwn(TOD, SET.tod)) SET.tod = 'sunset';
-  if (!Object.hasOwn(SKIES, SET.wx)) SET.wx = 'mix';
+  if (!Object.keys(TOD).includes(SET.tod)) SET.tod = 'sunset';
+  if (!Object.keys(SKIES).includes(SET.wx)) SET.wx = 'mix';
   if (!(FLOWS[SET.flow] >= 0)) SET.flow = 1;
   /* В меню машина стоит на поляне: дорога там идёт точно на закат, и неба видно больше всего.
      shot — откуда снимает камера в каждый час (азимут от машины): так свет всегда ложится красиво */
@@ -19713,6 +19732,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     const C = COND,
       E = ENV;
     Object.assign(C, { hand: false, u: 1, t: 0, live: 0, was: '', q: [], key: '' });
+    /* гром и вспышка прошлого заезда сюда не доносятся */
+    LTN.t = 9;
+    stormHush();
     E.h = C.h = TOD[SET.tod][0];
     E.rate = 0;
     E.wx = SET.wx;
@@ -20096,6 +20118,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     GAME.resume = GAME.state;
     setState('pause');
     COND.key = '';
+    COND.live = 0;
     condShow();
     document.querySelector('#pause .plate').focus({ preventScroll: true });
     try {
@@ -21178,6 +21201,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         }
         syncOpts();
         syncUi();
+        padHint();
       });
     for (const i of document.querySelectorAll('input[data-num]'))
       i.oninput = () => {
@@ -21450,6 +21474,13 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       DM.on = DM.stale = 1;
       renderFrame(0.016);
       DM.on = 0;
+      /* ливень с молнией: первый дождь посреди заезда не должен дёрнуть кадр */
+      ENV.wx = 'storm';
+      strike(1500, 0);
+      envStep(0, 1);
+      renderFrame(0.016);
+      ENV.wx = 'clear';
+      envStep(0, 1);
       await rest();
     }
     toMenu();
