@@ -9882,16 +9882,28 @@ float skin(float F,vec2 G,float mm,out vec2 n,out float gm){gm=length(G);float w
 `;
   /* зеркала и экран */
   const FS_SCR =
-    `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0,uMir,uNz;uniform vec3 uEye,uSkyA;uniform float uMode,uK,uMk,uRn;uniform vec4 uRect;out vec4 o;
+    `in vec3 P,N,O,ON;in vec2 uv;in vec4 C,M,K;uniform sampler2D uT0,uMir,uNz,uSky;uniform vec3 uEye,uSkyA,uWood,uSunC;uniform vec4 uFk;uniform float uMode,uK,uMk,uRn,uFogD;uniform vec4 uRect;out vec4 o;
 ` +
     GL_DROPS +
-    `/* капли на зеркале, у салонного — на заднем стекле, которое в нём видно: в капле отражение перевёрнуто, верх тёмный, низ светлый */
+    `/* когда зеркало не снимается (слабая видеокарта), в нём нарисованный вид назад: просвет неба, стены леса и уходящая дорога.
+   uFk: яркость или 0, пройденный путь, м, направление назад */
+vec3 mirv(vec2 t){if(uFk.x<=0.)return texture(uMir,t).rgb;
+ vec2 d=vec2((t.x*2.-1.)*.461,(t.y*2.-1.)*.1317-.03);float a=abs(d.x)+.012,z=8.5/a,s=z+uFk.y,k=d.x>0.?.3:.7;
+ vec3 D=normalize(vec3(uFk.z-uFk.w*d.x,max(d.y,0.)*1.4+.05,uFk.w+uFk.z*d.x));vec2 e=D.xz/(abs(D.x)+D.y+abs(D.z));vec3 sky=textureLod(uSky,vec2(e.x+e.y,e.x-e.y)*.5+.5,2.).rgb,l=uSkyA+uSunC*.35,c;
+ if(d.y>-.1435*a+.002*sin(s*2.)){/* лес: верхушки, кроны, светлые стволы */
+  vec4 n=texture(uNz,vec2(s*.047,k)),w=texture(uNz,vec2(s*.13,d.y*z*.035+k));float h=a*(.45+1.9*n.r*n.r+.5*w.r),y=clamp(d.y*z*.12+.2,0.,1.);
+  c=uWood*(.25+2.2*w.g*w.g+.9*y*n.g);c+=l*vec3(.17,.14,.11)*smoothstep(.62,.72,texture(uNz,vec2(s*.31,k+.1)).r)*(1.-y)*.6;
+  c=mix(mix(sky,c,exp(-z*uFogD)),sky,smoothstep(-.012,.012,d.y-h));}
+ else{float g=1.22/max(-d.y,.004),x=abs(d.x)*g,q=texture(uNz,vec2(x*.21,(g+uFk.y)*.06)).r,u=texture(uNz,vec2(d.x*g*.9,.3)).g;
+  c=mix(sky,mix(vec3(.115,.115,.05),vec3(.33,.27,.20)*(.75+.5*u),smoothstep(3.4,2.5,x+q))*(.55+.9*q)*l*.5,exp(-g*uFogD));}
+ return c*uFk.x;}
+/* капли на зеркале, у салонного — на заднем стекле, которое в нём видно: в капле отражение перевёрнуто, верх тёмный, низ светлый */
 vec3 mirDrops(vec3 c){vec2 p=uv*(uMode>1.5?vec2(190.,120.):vec2(250.,71.));p+=(texture(uNz,uv*vec2(4.,2.3)).rg-.5)*4.;float mm=length(vec2(dFdx(p.x),dFdy(p.x))),F=0.,gm;vec2 G=vec2(0.),n;
  drops(p,mat2(1.),11.,vec2(1.3,4.6),uRn*.72,uMode,mm*.6,1.,F,G);drops(p,mat2(.8,.6,-.6,.8),5.2,vec2(.6,1.5),uRn*.75,uMode+.4,mm*.6,1.,F,G);float m=skin(F,G,mm,n,gm);if(m<.004)return c;
- vec2 t=vec2(1.-uRect.x-uv.x*uRect.z,uv.y)+n*vec2(.10,-.42);vec3 d=texture(uMir,clamp(t,.02,.98)).rgb*uMk;float e=dot(n,n);
+ vec2 t=vec2(1.-uRect.x-uv.x*uRect.z,uv.y)+n*vec2(.10,-.42);vec3 d=mirv(clamp(t,.02,.98))*uMk;float e=dot(n,n);
  d=d*(1.-.85*smoothstep(.18,.75,e)*smoothstep(-.35,.25,n.y))+uSkyA*.9*smoothstep(.15,.6,e)*smoothstep(.1,.7,-n.y);return mix(c,d,m);}
 void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;float e=pow(1.-abs(dot(normalize(N),V)),3.);o=vec4(c*uK+vec3(.004,.005,.008)+e*.01,1.);return;}
- vec2 q=(uv-.5)*2.;float r=uRect.w;vec2 a=abs(q)-1.+r;if(r>0.&&length(max(a,0.))>r)discard;vec3 c=texture(uMir,vec2(1.-uRect.x-uv.x*uRect.z,uv.y)).rgb*uMk;
+ vec2 q=(uv-.5)*2.;float r=uRect.w;vec2 a=abs(q)-1.+r;if(r>0.&&length(max(a,0.))>r)discard;vec3 c=mirv(vec2(1.-uRect.x-uv.x*uRect.z,uv.y))*uMk;
  if(uRn>.01)c=mirDrops(c);
  if(uMode<1.5){vec2 g=vec2(q.x*2.9+(V.x+.10)*1.2,q.y);float w=1.-smoothstep(-.05,.05,max(abs(g.x)-1.75+.25*g.y,abs(g.y+.02)-.62));float b=smoothstep(.075,.055,abs(g.x-g.y*.85-.1))+smoothstep(.075,.055,abs(g.x+g.y*.85+.1))+smoothstep(.09,.07,abs(abs(g.x)-1.42));c=mix(vec3(.0035,.0036,.0042)+vec3(.02,.018,.015)*smoothstep(.02,.0,abs(abs(g.x)-1.45)),c,w*(1.-clamp(b,0.,1.)));}
  float n=texture(uNz,uv*vec2(1.7,.7)).r*.6+texture(uNz,uv*vec2(9.,4.)).g*.4,s=smoothstep(.56,.80,texture(uNz,uv*vec2(5.,2.2)+.3).r);c=c*.85*(1.-.20*s)+vec3(.020,.016,.012)*(s*(uMode>1.5?1.6:.35)+n*.5)*uK;o=vec4(c,1.);}`;
@@ -11133,6 +11145,14 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     u1(p, 'uMk', lerp(7.5, 0.95, ENV.day));
     u1(p, 'uRn', WTR.on ? sat((WTR.I - WTR.i0) * 0.5) * (1 - WTR.dry) : 0);
     u3(p, 'uSkyA', RD.sky);
+    if (p.u.uFk) {
+      const b = M4.dir(RD.carM, 0, 0, 1),
+        l = hypot(b[0], b[2]) || 1;
+      u4(p, 'uFk', QS[RD.q].mir ? 0 : lerp(0.35, 0.9, ENV.day), -CAR.s, b[0] / l, b[2] / l);
+      u3(p, 'uWood', RD.wood);
+      u3(p, 'uSunC', RD.sunC);
+      u1(p, 'uFogD', RD.fogD);
+    }
     u4(p, 'uRect', 0.12, 0, 0.76, 0.22);
     drawM(CK.mirI);
     u1(p, 'uMode', 2);
