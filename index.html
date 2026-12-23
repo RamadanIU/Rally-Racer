@@ -17906,7 +17906,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
               b = (s.s = c.createBufferSource());
             b.buffer = s.b;
             b.playbackRate.value = 0.94 + 0.12 * rnd0();
-            g.gain.value = lerp(1, 0.86, smooth(400, 4000, s.d)) * (0.75 + 0.25 * s.k);
+            g.gain.value = pow(400 / max(400, s.d), 0.22) * (0.75 + 0.25 * s.k);
             b.connect(q);
             g.connect(this.f);
             b.onended = () => {
