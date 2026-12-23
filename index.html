@@ -220,7 +220,7 @@ claude-share {
   max-width: min(470px, 86vw);
 }
 .poster .logo {
-  width: min(430px, 74vw, 60vh);
+  width: min(430px, 74vw, 56vh);
   margin-left: -6px;
 }
 .poster h2 {
@@ -274,7 +274,7 @@ claude-share {
   min-height: 64px;
   padding: 5px 0;
   border: 0;
-  font-size: clamp(13.5px, 1.05vw, 16px);
+  font-size: clamp(12.5px, 1.05vw, 16px);
   line-height: 1.05;
   white-space: nowrap;
 }
@@ -331,7 +331,7 @@ claude-share {
     0 0 0 2px #0a0d12a6,
     0 0 14px 3px var(--c, var(--sun));
 }
-@media (min-width: 900px) and (min-height: 600px) {
+@media (min-width: 1150px) and (min-height: 600px) {
   #menu .arc {
     display: block;
   }
@@ -1413,6 +1413,9 @@ input[type='range'] {
   }
 }
 @media (max-aspect-ratio: 1/1) {
+  .dock [data-set='wx'] {
+    flex-basis: 100%;
+  }
   .dock .seg button {
     font-size: clamp(10.5px, 3vw, 16px);
   }
@@ -1454,6 +1457,46 @@ input[type='range'] {
     max-width: min(470px, 52vw);
   }
   #dlog li:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+/* короткий телефон в альбоме: погода отдельным рядом, иначе подписи не помещаются */
+@media (max-height: 480px) and (max-width: 740px) and (min-aspect-ratio: 1/1) {
+  .dock {
+    gap: 5px;
+    padding-bottom: calc(var(--sb) + 6px);
+  }
+  .dock [data-set='wx'] {
+    flex-basis: 100%;
+  }
+  .dock .seg button {
+    height: 46px;
+    font-size: 12.5px;
+    gap: 1px;
+  }
+  .dock .seg svg {
+    width: 23px;
+    height: 23px;
+  }
+  .dock [data-set='flow'] .seg svg {
+    width: 14px;
+    height: 14px;
+  }
+  .poster .logo {
+    width: 46vh;
+  }
+  .poster .plate {
+    min-height: 50px;
+    padding: 0 104px 0 17px;
+    font-size: 24px;
+  }
+  .poster .plate::after {
+    width: 80px;
+  }
+  .poster .line {
+    padding: 0 12px;
+  }
+  .how i {
     display: none;
   }
 }
@@ -16674,15 +16717,15 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
       d: 0,
       turn: -1.95,
       shot: [
-        [-0.6, 140],
+        [-0.6, 152],
         [2, 190],
         [4.75, 242],
         [6.7, 235],
         [10, 170],
         [13, 145],
         [18.7, 124],
-        [20.2, 128],
-        [23.4, 140],
+        [20.2, 132],
+        [23.4, 152],
         [26, 190],
       ],
     },
@@ -17393,7 +17436,7 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
     G.ws += ENV.wet * dt;
     G.wn += dt;
     if (last?.[0] === w) last[1] += dt;
-    else G.seen.push([w, dt]);
+    else G.seen.push([w, dt, wxIcon(w)]);
     /* дорога намокла по ходу заезда: штурман предупреждает; когда просохнет, предупредит снова */
     if (!G.slip && ENV.wet > 0.3) {
       G.slip = true;
@@ -17492,12 +17535,13 @@ void main(){float id=float(gl_InstanceID);vec2 c=vec2(gl_VertexID&1,gl_VertexID>
   function finCond(rd) {
     const G = GAME,
       long = G.seen.filter(x => x[1] > 5),
-      L = [...new Set((long.length ? long : G.seen).map(x => x[0]))],
+      /* значок — каким он был тогда: закат ясный с солнцем, даже если финиш уже ночью */
+      L = Object.values(Object.fromEntries((long.length ? long : G.seen).map(x => [x[0], x]).reverse())).reverse(),
       a = clock(G.h0),
       b = clock(ENV.h),
-      n = L.map(w => SKIES[w][0].toLowerCase()).join(', ');
+      n = L.map(x => SKIES[x[0]][0].toLowerCase()).join(', ');
     $('fcond').innerHTML =
-      `<i>${L.map(w => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="${wxIcon(w)}"/></svg>`).join('')}</i>` +
+      `<i>${L.map(x => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="${x[2]}"/></svg>`).join('')}</i>` +
       `<span>${n[0]?.toUpperCase() || ''}${n.slice(1)}. ${a === b ? a : `Старт в ${a}, финиш в ${b}`}. Дорога ${rd === 'wet' ? 'мокрая' : 'сухая'}.</span>`;
   }
   const GC = $('gauge').getContext('2d');
