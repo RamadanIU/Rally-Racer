@@ -6909,6 +6909,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('down', VS_FULL, FS_DOWN);
     prog('up', VS_FULL, FS_UP);
     prog('eye', VS_FULL, FS_EYE);
+    prog('copy', VS_FULL, 'in vec2 v;uniform sampler2D uT0;out vec4 o;void main(){o=texture(uT0,v);}');
     prog('final', VS_FINAL, FS_FINAL);
   }
   function initRender(q) {
@@ -6952,10 +6953,12 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       w = max(64, Math.round((W * k) / 8) * 8),
       h = max(64, Math.round((w * H) / W / 2) * 2);
     if (!force && W === cv.width && H === cv.height && w === RD.w && h === RD.h) return;
+    /* сменилась только чёткость: прошлый кадр переедет в новый размер, и картинка не мигнёт */
+    const old = !force && RD.hT && !RD.first && W === cv.width && H === cv.height && RD.bT[2] ? [RD.hT[RD.hist], RD.bT[2]] : [];
     cv.width = W;
     cv.height = H;
     if (w === RD.w && h === RD.h && !force) return;
-    for (const t of RD.tx || []) gl.deleteTexture(t);
+    for (const t of RD.tx || []) if (!old.includes(t)) gl.deleteTexture(t);
     for (const t of RD.fb || []) gl.deleteFramebuffer(t);
     RD.w = w;
     RD.h = h;
@@ -6995,7 +6998,20 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       bw >>= 1;
       bh >>= 1;
     }
-    RD.first = true;
+    RD.first = !old.length || !RD.bT[2];
+    if (!RD.first) {
+      const p = progFinish(PROGS.copy);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.useProgram(p.h);
+      [RD.hF[RD.hist], RD.bF[2]].forEach((f, i) => {
+        target(f);
+        bind(UNIT.uT0, old[i]);
+        tri();
+      });
+      bind(UNIT.uT0, null);
+    }
+    for (const t of old) gl.deleteTexture(t);
   }
   /* общие параметры кадра для программы */
   function use(p, vp = RD.VPj, eye = RD.eye) {
