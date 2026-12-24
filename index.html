@@ -2422,6 +2422,10 @@ input[type='range'] {
     uFo: 20,
     uSr: 19,
     uSky: 18,
+    /* прошлый кадр: мелкий, с расстоянием в альфе, и целиком; слой дыма */
+    uZl: 21,
+    uPc: 22,
+    uAr: 23,
     uN3: 24,
     uCm0: 25,
     uCm1: 26,
@@ -4941,13 +4945,15 @@ void main(){float z=(FAR(0,0)+FAR(1,0)+FAR(0,1)+FAR(1,1))*.25;if(z<.1)discard;
       jump = !C.u || min(dh, 24 - dh) > 0.07 || abs(cl - C.cl) + abs(dk - C.dk) > 0.1,
       p = progFinish(PROGS.cld),
       F = C.rf;
+    /* в сплошной туче луч проходит её всю и стоит втрое дороже, а меняется она еле заметно: пока погода стоит, снимаем её вдвое дольше */
+    const calm = abs(cl - C.cl) + abs(dk - C.dk) < 1e-5 ? 1 + smooth(0.62, 0.98, cl) : 1;
     C.h = E.h;
     C.cl = cl;
     C.dk = dk;
     if (jump) C.s = 0;
     if (!C.s) {
       /* когда время бежит или кадров вдвое меньше, полосы шире: небо не должно отставать от солнца */
-      C.n = Math.round(C.n0 * (PERF.T > 20 || E.rate > 0.03 ? 0.6 : 1));
+      C.n = Math.round(C.n0 * calm * (PERF.T > 20 || E.rate > 0.03 ? 0.6 : 1));
       const a = smooth(0.12, 0.6, cl),
         b = smooth(0.62, 0.98, cl),
         st = smooth(0.5, 0.86, dk),
@@ -5092,9 +5098,73 @@ void main(){float z=(FAR(0,0)+FAR(1,0)+FAR(0,1)+FAR(1,1))*.25;if(z<.1)discard;
   /* ── Земля ── */
   const VS_GROUND = `in vec3 aP;in vec3 aN;in vec2 aU;in vec4 aC;uniform mat4 uVP;out vec3 P,N0;out vec2 sd;out vec4 C;
 void main(){P=aP;N0=aN;sd=aU;C=aC;gl_Position=uVP*vec4(aP,1.);}`;
+  /* круги от капель: в каждой клетке раз в период падает новая капля, место и миг каждый раз другие. Даёт наклон глади */
+  const GL_RING = `
+vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+vec2 rings(vec2 p,float k){vec2 n=vec2(0.);for(int i=0;i<RINGS;i++){float s=float(i);vec2 q=p*(3.9+2.*s)+s*7.31,c=floor(q);float t=uT*(1.5+.25*s)+h3(vec3(c,s)).x*9.,e=floor(t);t-=e;vec3 h=h3(vec3(c,e+s*17.));if(h.z>k)continue;
+  vec2 d=q-c-.30-.40*h.xy;float l=length(d)+1e-4,w=(l-.02-t*.28)*48.;n+=d/l*sin(w)*exp(-w*w*.04)*(1.-t)*(1.-t);}return n;}`;
+  /* ── Вода на дороге ──
+     Земля отражает прошлый кадр: он уже готов, сглажен и освещён, поэтому ни отдельного прохода на весь экран, ни копии кадра не нужно.
+     Луч идёт по мелкой копии (uZl: цвет, а в альфе расстояние от глаза, м) — на телефоне она целиком лежит в кэше видеокарты; мокрому гравию
+     хватает и её цвета, а лужи берут чёткий кадр (uPc). Мимо экрана — небо и лес из env.
+     uPv — из мира в прошлый кадр, uPw — то же для машины: она с тех пор уехала, и рядом с ней отражение едет вместе с ней */
+  const GL_REFL =
+    GL_RING +
+    `uniform highp sampler2D uZl;uniform sampler2D uPc;uniform mat4 uPv,uPw;uniform vec2 uWk;
+float far1(vec2 u,vec2 S){return texelFetch(uZl,ivec2(u*S),0).a;}
+/* gn — наклон камешков; mk — маска воды: в дождь до 0,5 — плёнка на камнях, выше — стоячая вода. rgb — отражение, a — какую долю своего цвета теряет земля */
+vec4 refl(vec3 P,vec3 V,float L,vec2 gx,vec2 gy,float mk,vec2 gn){
+ /* wa — стоячая вода (0 — плёнка на камнях), st — сила отражения */
+ float wa=1.,st=min(mk,1.);
+#ifndef LOWQ
+ if(uWx.x>0.&&uWt>1.5){wa=smoothstep(.5,.75,mk);st=min(mk*2.,1.);}
+#endif
+ float gz=1.-V.y;if(wa<.01&&(.05+.86*pow(gz,4.3))*st<.006)return vec4(0.);
+ /* рябь: местами гладь, местами морщит ветром; за колёсами вода взбита, от стоящих колёс идут круги */
+ vec3 q=(uCarI*vec4(P,1.)).xyz;vec2 r=vec2(0.);float gs=0.,j=ign(gl_FragCoord.xy+uFr*5.588);
+#define RIP(s,t) textureGrad(uNz,P.xz*s+uT*t,gx*s,gy*s)
+ if(wa>0.){gs=smoothstep(.42,.64,textureLod(uNz,P.xz*.10+uT*.007,0.).r*.65+textureLod(uNz,P.xz*.31-uT*.011,0.).g*.35)*smoothstep(.1,.75,mk);
+  float tb=uWk.x*smoothstep(1.7,.6,abs(q.x))*smoothstep(-1.9,-1.1,q.z)*smoothstep(uWk.y,uWk.y*.3,q.z)*step(abs(q.y),1.5);
+  r=(RIP(.55,vec2(.021,.013)).rg+RIP(1.7,-vec2(.031,.043)).gr-1.)*mix(.025,.14,gs);if(tb>.01)r+=(RIP(2.6,vec2(.9,.7)).rg-.5)*tb*.55;
+  if(uWk.x>.01){vec2 w=vec2(abs(q.x)-.765,abs(q.z)-1.27);float rd=length(w)+.02,rg=sin(rd*24.-uT*13.)*exp(-rd*1.5)*uWk.x*.10*smoothstep(.2,.5,rd)*step(abs(q.y),1.5);
+   vec2 rw=w/rd*sign(q.xz)*rg;r+=rw.x*vec2(uCarI[0].x,uCarI[2].x)+rw.y*vec2(uCarI[0].z,uCarI[2].z);}
+  if(uWx.y>0.){float fp=sqrt(length(gx)*length(gy))*10.;if(fp<.12)r+=rings(P.xz,.3+.7*uWx.y)*.42*smoothstep(.12,.02,fp);r+=(vec2(j,fract(j*7.31))-.5)*.05*uWx.y;}}
+ if(wa<1.)r=mix(gn*.34,r,wa);
+ r/=1.+L*.02;
+ vec3 n=normalize(vec3(r.x,1.,r.y)),R=reflect(-V,n);float nv=clamp(dot(n,V),0.,1.),F=mix(.05+.86*pow(clamp(1.-dot(normalize(n+vec3(0.,1.,0.)),V),0.,1.),4.3),.12+.88*pow(1.-nv,2.7),wa)*st;
+ if(wa<.01&&F<.01)return vec4(0.);
+ /* вдали видны только гребни, повёрнутые к глазу: они отражают не дальний берег, а небо повыше */
+ R.y=max(R.y,.004);if(gs>0.)R.y+=gs*(.05+.5*smoothstep(.30,.80,RIP(.9,vec2(.05,.03)).b)*gz*gz);
+ /* мокрые камни: к глазу повёрнуты их бока, поэтому отражение тянется вверх и рвётся */
+ if(wa<1.)R.y+=(1.-wa)*gz*gz*(.012+.26*pow(RIP(1.3,vec2(0.)).b*.6+j*.4,2.));R=normalize(R);
+ bool own=j<smoothstep(3.2,2.2,abs(q.x))*smoothstep(8.,5.5,abs(q.z));vec4 a=own?uPw*vec4(P,1.):uPv*vec4(P,1.),b=a+(own?uPw*vec4(R,0.):uPv*vec4(R,0.))*170.;if(b.w<.2)b=mix(a,b,(a.w-.2)/(a.w-b.w));
+ /* xy — место в кадре, z — обратное расстояние: вдоль луча все трое меняются ровно */
+ vec3 A=vec3(a.xy/a.w*.5+.5,1./a.w),D=vec3(b.xy/b.w*.5+.5,1./b.w)-A,y=A;vec2 S=vec2(textureSize(uZl,0)),k=mix(vec2(.002),vec2(.998),step(0.,D.xy));
+ vec2 e2=(k-A.xy)/(D.xy+step(abs(D.xy),vec2(1e-5))*1e-5);float m=clamp(min(e2.x,e2.y),0.,1.),t0=0.,hit=0.;int wn=wa<.05?FN:WN;
+ for(int i=0;i<wn;i++){float t1=m*(float(i)+.15+.85*j)/float(wn);vec3 s=A+D*t1;
+  if(far1(s.xy,S)*s.z<.985){float lo=t0,hi=t1;for(int g=0;g<3;g++){float h=(lo+hi)*.5;vec3 c=A+D*h;if(far1(c.xy,S)*c.z<.985)hi=h;else lo=h;}
+   y=A+D*hi;float lr=1./y.z;if(lr-far1(y.xy,S)<.30+.07*lr){hit=1.;break;}}
+  t0=t1;}
+ /* луч ушёл вдаль: годится всё, что стоит за водой; кузов и салон — нет */
+ if(hit<.5){y=A+D*m;hit=m>.98||D.y>0.?step(L*1.05,far1(y.xy,S)):0.;}
+ hit*=smoothstep(0.,.07,1.-y.y)*smoothstep(0.,.05,min(y.x,1.-y.x));
+ /* отражение в камнях вытянуто вверх: две пробы на кадр, остальное добирают соседние кадры */
+ vec3 e=vec3(0.);if(hit>0.){if(wa<1.){float w=(1.-wa)*.55*abs(y.y-A.y);e=.5*(textureLod(uZl,vec2(y.x,min(y.y+w*j,.995)),0.).rgb+textureLod(uZl,vec2(y.x,min(y.y+w*(1.+j),.995)),0.).rgb);}
+  if(wa>0.)e=mix(e,textureLod(uPc,y.xy,0.).rgb,wa);}
+ if(hit<.99)e=mix(env(P,R,mix(.3,.12,wa)),e,hit);e*=mix(1.1,mix(2.1,1.5,wa),uFg.w);
+ /* капли, горящие в лучах впереди, рисуются позже кадра — их свет на мокрой дороге считается отдельно */
+ if(uWx.y>0.&&uLC.r>9.){vec3 X=uLP+uLD*32.+vec3(0.,1.2,0.)-P;float xl=length(X),fr=dot(X,uLD);if(fr>0.){vec2 hr=normalize(R.xz),hx=normalize(X.xz);float az=hr.x*hx.y-hr.y*hx.x,el=max(R.y-X.y/xl,0.);
+  float cl=smoothstep(.34,.70,texture(uNz,vec2(az*2.7,uT*.23)).a);
+  e+=uLC*uWx.y*step(0.,dot(hr,hx))*(exp(-az*az*62.-el*el*16.)*.00135*(.22+cl)+exp(-az*az*9.-el*el*30.)*.00020)*smoothstep(0.,9.,fr)*smoothstep(.3,3.,dot(P-uLP,uLD));}}
+ return vec4(e*F,F);}
+`;
   const FS_GROUNDW =
     GL_LIGHT +
     `in vec3 P,N0;in vec2 sd;in vec4 C;uniform sampler2DArray uGa,uGn;uniform float uWt;out vec4 o;
+#ifdef WN
+` +
+    GL_REFL +
+    `#endif
 void main(){
  vec3 V=uEye-P;float dist=length(V);V/=dist;float hw=C.x*8.,wet=max(C.y*2.-1.,0.),ao=C.z;vec3 N=normalize(N0);
  vec4 n1=texture(uNz,P.xz*.017),n2=texture(uNz,P.xz*.121+.3);
@@ -5103,7 +5173,7 @@ void main(){
  float cmp=clamp((rut*1.05+(st-.5)*1.7+(st2-.5)*.8-.16+wet*.7)*1.35,0.,1.)*road;
  float gr=clamp(smoothstep(hw+6.5,hw+1.2,ad)+(n2.r-.5)*1.2+(n1.g-.5)*1.2,0.,1.);
  vec4 w=vec4(road-cmp,cmp,(1.-road)*(1.-gr),(1.-road)*gr);
- vec2 uv=P.xz*.46,dx=dFdx(uv)*exp2(uMb),dy=dFdy(uv)*exp2(uMb);vec4 A=vec4(0),B=vec4(0);float W=0.;
+ vec2 uv=P.xz*.46,dx=dFdx(uv)*exp2(uMb),dy=dFdy(uv)*exp2(uMb),gx=dFdx(P.xz)*.3,gy=dFdy(P.xz)*.3;vec4 A=vec4(0),B=vec4(0);float W=0.;
 #define LAY(q,l,s) if(q>.03){vec4 a=textureGrad(uGa,vec3(uv*s,l),dx*s,dy*s),b=textureGrad(uGn,vec3(uv*s,l),dx*s,dy*s);float k=q*(.12+a.a);k*=k;A+=a*k;B+=b*k;W+=k;}
  LAY(w.x,0.,1.)LAY(w.y,1.,.83)LAY(w.z,2.,.71)LAY(w.w,3.,.9)
  A/=W;B/=W;vec3 alb=A.rgb;float h=A.a,rough=B.z,cav=B.w;
@@ -5128,75 +5198,21 @@ void main(){
  vec3 c=lit(P,n,V,alb,rough,f0,ao*cav*ca,.88*(1.-.35*pud),.02);
  /* мокрое против солнца: слепит плёнка на гребнях камней, впадины и трава между ними темнее */
  if(wl>0.&&gS.g>0.){float q=clamp((.34+.26*cmp+.42*fill)*(.55+1.1*(st*.55+n2.r*.45)),0.,1.);c-=gS*bl(n,V,uSunD,rough,f0,max(dot(n,V),.03),0.,0.).y*wl*day()*(1.-mix(.16,mix(.12,.60,q)*mix(cav,1.,.25),road));}
- /* отражения воды рисует отдельный проход (маска — отрицательная альфа); в зеркале хватает простых.
-    В дождь маска двойная: до −0,5 — плёнка на камнях, ниже — стоячая вода */
+ /* uWt: 2 — прошлый кадр (refl) отражает вся мокрая дорога, 1 — только лужи, 0 — хватает простых отражений: в зеркале и на первом кадре.
+    В дождь маска двойная: до 0,5 — плёнка на камнях, выше — стоячая вода */
  float film=wl*road*clamp((.34+.26*cmp+.42*fill)*(.55+1.1*(st*.55+n2.r*.45)),0.,1.)*mix(cav,1.,.4),rf=damp*.35,dry=uWt>.5?1.-pud:1.,mk=pud;vec3 nr=n;
  if(uWx.x>0.){rf=max(rf*(1.-road*smoothstep(0.,.1,uWx.x)),film);nr=normalize(mix(n,N,.65*wl));
 #ifndef LOWQ
-  mk=mix(film*.5,.5+.5*pud,smoothstep(0.,.25,pud));if(uWt>.5)dry*=1.-road;
+  if(uWt>1.5){mk=mix(film*.5,.5+.5*pud,smoothstep(0.,.25,pud));dry*=1.-road;}
 #endif
   /* стоп-сигналы и прожектор арки ложатся на мокрую дорогу дорожкой к глазу */
   for(int i=0;i<2;i++){vec3 l=uPP[i].xyz-P;float r2=dot(l,l);l*=inversesqrt(r2);float q=bl(nr,V,l,mix(.30,.14,pud),.05,max(dot(nr,V),.03),0.,0.).y;c+=uPC[i]*min(q,6.)*(i==0?smoothstep(-.15,.7,dot(-l,uPD)):1.)*max(film,pud)*ca/(r2+.35)*1.6;}}
  float fr=f0+(1.-f0)*pow(clamp(1.-dot(nr,V),0.,1.),5.);if(damp>.03&&dry>0.)c+=env(P,reflect(-V,nr),mix(rough,.05,pud))*fr*mix(rf,1.,pud)*ca*dry;
- o=vec4(fog(c,P),uWt>.5?-mk:0.);}`;
-  /* ── Вода: полноэкранный проход, трогает только точки с маской воды.
-   Отражение ищется лучом по глубине кадра: деревья, вешки, небо, фонари машины. Мимо экрана — небо и лес из env ── */
-  /* круги от капель: в каждой клетке раз в период падает новая капля, место и миг каждый раз другие. Даёт наклон глади */
-  const GL_RING = `
-vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
-vec2 rings(vec2 p,float k){vec2 n=vec2(0.);for(int i=0;i<RINGS;i++){float s=float(i);vec2 q=p*(3.9+2.*s)+s*7.31,c=floor(q);float t=uT*(1.5+.25*s)+h3(vec3(c,s)).x*9.,e=floor(t);t-=e;vec3 h=h3(vec3(c,e+s*17.));if(h.z>k)continue;
-  vec2 d=q-c-.30-.40*h.xy;float l=length(d)+1e-4,w=(l-.02-t*.28)*48.;n+=d/l*sin(w)*exp(-w*w*.04)*(1.-t)*(1.-t);}return n;}`;
-  const FS_WATER =
-    GL_LIGHT +
-    GL_RING +
-    `in vec2 v;uniform sampler2D uT0,uT1;uniform highp sampler2D uDp;uniform sampler2DArray uGn;uniform mat4 uIVP,uVP;uniform vec2 uNF,uWk;out vec4 o;
-float ln(float z){return 2.*uNF.x*uNF.y/(uNF.y+uNF.x-(z*2.-1.)*(uNF.y-uNF.x));}
-void main(){ivec2 px=ivec2(gl_FragCoord.xy);vec4 c=texelFetch(uT0,px,0);float z=texelFetch(uDp,px,0).r;vec4 f=uIVP*vec4(vec3(v,z)*2.-1.,1.);vec3 P=f.xyz/f.w;
- /* производные берутся до выхода: после него они не определены */
- vec2 gx=dFdx(P.xz)*.3,gy=dFdy(P.xz)*.3;if(c.a>=0.){o=c;return;}
- /* wa — стоячая вода (0 — плёнка на камнях), st — сила отражения */
- float mk=-c.a,wa=1.,st=min(mk,1.);
-#ifndef LOWQ
- if(uWx.x>0.){wa=smoothstep(.5,.75,mk);st=min(mk*2.,1.);}
+ c=fog(c,P);
+#ifdef WN
+ if(uWt>.5&&mk>0.){vec4 w=refl(P,V,dist,gx,gy,mk,B.xy*2.-1.);c=c*(1.-w.a)+w.rgb;}
 #endif
- vec3 V=uEye-P;float L=length(V);V/=L;
- /* рябь: местами гладь, местами морщит ветром; за колёсами вода взбита, от стоящих колёс идут круги */
- vec3 q=(uCarI*vec4(P,1.)).xyz;float gs=smoothstep(.42,.64,textureLod(uNz,P.xz*.10+uT*.007,0.).r*.65+textureLod(uNz,P.xz*.31-uT*.011,0.).g*.35)*smoothstep(-.1,-.75,c.a),
- tb=uWk.x*smoothstep(1.7,.6,abs(q.x))*smoothstep(-1.9,-1.1,q.z)*smoothstep(uWk.y,uWk.y*.3,q.z)*step(abs(q.y),1.5);
-#define RIP(s,t) textureGrad(uNz,P.xz*s+uT*t,gx*s,gy*s)
- vec2 r=(RIP(.55,vec2(.021,.013)).rg+RIP(1.7,-vec2(.031,.043)).gr-1.)*mix(.025,.14,gs)+(RIP(2.6,vec2(.9,.7)).rg-.5)*tb*.55;
- vec2 w=vec2(abs(q.x)-.765,abs(q.z)-1.27);float rd=length(w)+.02,rg=sin(rd*24.-uT*13.)*exp(-rd*1.5)*uWk.x*.10*smoothstep(.2,.5,rd)*step(abs(q.y),1.5);
- vec2 rw=w/rd*sign(q.xz)*rg;r+=rw.x*vec2(uCarI[0].x,uCarI[2].x)+rw.y*vec2(uCarI[0].z,uCarI[2].z);
- float j=ign(gl_FragCoord.xy+uFr*5.588);
- if(uWx.y>0.&&wa>0.){float fp=sqrt(length(gx)*length(gy))*10.;if(fp<.12)r+=rings(P.xz,.3+.7*uWx.y)*.42*smoothstep(.12,.02,fp);r+=(vec2(j,fract(j*7.31))-.5)*.05*uWx.y;}
- if(wa<1.)r=mix((textureGrad(uGn,vec3(P.xz*.46,0.),gx*.46,gy*.46).xy*2.-1.)*.34,r,wa);
- r/=1.+L*.02;
- vec3 n=normalize(vec3(r.x,1.,r.y)),R=reflect(-V,n);float nv=clamp(dot(n,V),0.,1.),gz=1.-V.y,F=mix(.05+.86*pow(clamp(1.-dot(normalize(n+vec3(0.,1.,0.)),V),0.,1.),4.3),.12+.88*pow(1.-nv,2.7),wa)*st;
- if(wa<.01&&F<.01){o=vec4(c.rgb,0.);return;}
- /* вдали видны только гребни, повёрнутые к глазу: они отражают не дальний берег, а небо повыше */
- R.y=max(R.y,.004)+gs*(.05+.5*smoothstep(.30,.80,RIP(.9,vec2(.05,.03)).b)*(1.-V.y)*(1.-V.y));
- /* мокрые камни: к глазу повёрнуты их бока, поэтому отражение тянется вверх и рвётся */
- if(wa<1.)R.y+=(1.-wa)*gz*gz*(.012+.26*pow(RIP(1.3,vec2(0.)).b*.6+j*.4,2.));R=normalize(R);
- vec4 a=uVP*vec4(P,1.),b=uVP*vec4(P+R*170.,1.);vec3 A=a.xyz/a.w*.5+.5,D=b.xyz/max(b.w,.01)*.5+.5-A,y=A;
- float m=1.;if(D.y>0.)m=min(m,(.999-A.y)/D.y);if(abs(D.x)>1e-5)m=min(m,((D.x>0.?.999:.001)-A.x)/D.x);
- float t0=0.,hit=0.;int wn=wa<.05?WN/2:WN;
- for(int i=0;i<wn;i++){float t1=m*(float(i)+.15+.85*j)/float(wn);vec3 s=A+D*t1;
-  if(textureLod(uDp,s.xy,0.).r<s.z){float lo=t0,hi=t1;for(int k=0;k<4;k++){float h=(lo+hi)*.5;vec3 g=A+D*h;if(textureLod(uDp,g.xy,0.).r<g.z)hi=h;else lo=h;}
-   y=A+D*hi;float ls=ln(textureLod(uDp,y.xy,0.).r),lr=ln(y.z);if(lr-ls<.30+.07*lr){hit=1.;break;}}
-  t0=t1;}
- /* луч ушёл вдаль: годится всё, что стоит за водой; кузов и салон — нет */
- if(hit<.5){y=A+D*m;hit=m>.98||D.y>0.?step(L*1.05,ln(textureLod(uDp,y.xy,0.).r)):0.;}
- vec4 s=textureLod(uT0,y.xy,0.);
- if(wa<1.){float w=(1.-wa)*.30*abs(y.y-A.y);for(int k=1;k<4;k++){float g=y.y+w*(float(k)-.5+j);s+=textureLod(uT0,vec2(y.x,min(g,.995)),0.);}s*=.25;}
- /* туман, светящийся в лучах фар, отражается вместе с лесом: его полукадр остался от прошлого раза */
- if(uWx.x>0.)s.rgb+=textureLod(uT1,y.xy,0.).rgb*uWx.x*.8;
- hit*=smoothstep(0.,.07,1.-y.y)*smoothstep(0.,.05,min(y.x,1.-y.x));
- vec3 e=hit<.99?env(P,R,mix(.3,.12,wa)):vec3(0.);e=mix(e,s.rgb,hit)*mix(1.1,mix(2.1,1.5,wa),uFg.w);
- /* капли, горящие в лучах впереди, рисуются позже кадра — их свет на мокрой дороге считается отдельно */
- if(uWx.y>0.&&uLC.r>9.){vec3 X=uLP+uLD*32.+vec3(0.,1.2,0.)-P;float xl=length(X),fr=dot(X,uLD);if(fr>0.){vec2 hr=normalize(R.xz),hx=normalize(X.xz);float az=hr.x*hx.y-hr.y*hx.x,el=max(R.y-X.y/xl,0.);
-  float cl=smoothstep(.34,.70,texture(uNz,vec2(az*2.7,uT*.23)).a);
-  e+=uLC*uWx.y*step(0.,dot(hr,hx))*(exp(-az*az*62.-el*el*16.)*.00135*(.22+cl)+exp(-az*az*9.-el*el*30.)*.00020)*smoothstep(0.,9.,fr)*smoothstep(.3,3.,dot(P-uLP,uLD));}}
- o=vec4(c.rgb*(1.-F)+e*F,0.);}`;
+ o=vec4(c,0.);}`;
   /* ── Деревья и кусты: ствол и ветки одним рисованием ── */
   /* порыв идёт по лесу волной: в разных местах в разный миг. uWi — фаза, размах, наклон по ветру xz (раздел 7а) */
   const GL_WIND = `
@@ -6729,7 +6745,7 @@ void main(){vec4 b=texture(uT1,v);float d=textureLod(uDp,v,0.).r;if(b.a<.5||d>=1
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
-   11. КАДР: тени фар → сцена HDR → объёмный свет → TAA → размытие → стекло и пыль → bloom → экран
+   11. КАДР: тени фар → сцена HDR → объёмный свет → TAA → мелкий слой дыма и дождя → размытие → дым, брызги, стекло → bloom → экран
    ═══════════════════════════════════════════════════════════════════════════ */
   /* рисунок светового пучка: x, y — тангенсы углов от оси фар */
   const FS_COOKIE = `in vec2 v;uniform sampler2D uNz;out vec4 o;void main(){vec2 q=(v*2.-1.)*vec2(1.5,.5);float x=abs(q.x),y=q.y+.002,dn=max(-y,0.),up=max(y,0.);
@@ -6749,7 +6765,7 @@ void main(){float z=texture(uDp,v).r;vec4 f=uIVP*vec4(v*2.-1.,z*2.-1.,1.);vec3 E
   /* клочья тумана между деревьями: плывут по ветру, держатся у земли */
   if(uWx.y>0.){vec2 g=P.xz+vec2(.878,.479)*uWi.x*1.3;wf+=smoothstep(.50,.74,textureLod(uNz,g*.0105,0.).r*.68+textureLod(uNz,g*.039+P.y*.02,0.).g*.32)*exp(-max(P.y-uGy,0.)*.20-t*uFogD)*dt;}
 #endif
-  vec4 c=uLM*vec4(P,1.);if(c.w<.35)continue;vec3 q=c.xyz/c.w;if(max(abs(q.x),abs(q.y))>1.)continue;
+  if(uLC.r<=20.)continue;vec4 c=uLM*vec4(P,1.);if(c.w<.35)continue;vec3 q=c.xyz/c.w;if(max(abs(q.x),abs(q.y))>1.)continue;
   float k=texture(uCk,q.xy*.5+.5).r;k*=k*mix(1.,smoothstep(3.,24.,t)*2.1,uWx.y);
 #ifdef SHADOW
   if(uShS.y>.5)k*=texture(uSh,q*.5+.5);
@@ -6843,7 +6859,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
 
   /* уровни качества; res — в каком размере копится картинка (доля холста), up — в каком считается мир (доля от res): остальное добирают соседние кадры;
      view — дальность леса ночью, far — ясным днём, sun — шагов луча солнца в воздухе; ss — карта тени машины;
-     fo — заготовка тени леса: полуразмер, м, ширина и высота, докуда по ней идут лучи в воздухе, м */
+     fo — заготовка тени леса: полуразмер, м, ширина и высота, докуда по ней идут лучи в воздухе, м;
+     wn — шагов луча отражения для луж и для мокрых камней; air — во сколько раз дым, пыль и пар мельче картинки */
   const QS = [
     {
       name: 'Низкое',
@@ -6860,9 +6877,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       sun: 4,
       mb: 5,
       mir: 0,
-      wn: 10,
+      wn: [8, 5],
       ss: 640,
       fo: [80, 512, 384, 36],
+      air: 4,
     },
     {
       name: 'Среднее',
@@ -6879,9 +6897,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       sun: 8,
       mb: 7,
       mir: 3,
-      wn: 16,
+      wn: [11, 6],
       ss: 1024,
       fo: [110, 768, 512, 72],
+      air: 3,
     },
     {
       name: 'Высокое',
@@ -6898,9 +6917,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       sun: 12,
       mb: 10,
       mir: 2,
-      wn: 26,
+      wn: [18, 9],
       ss: 1536,
       fo: [150, 1024, 768, 172],
+      air: 2,
     },
   ];
   const RD = {
@@ -6948,7 +6968,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     exp: 1.25,
     tail: 0,
     fade: 1,
-    wat: false,
+    wat: 0,
     churn: 0,
     churnL: 4,
     stats: {},
@@ -6962,8 +6982,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('bark', VS_FULL, FS_BARK);
     prog('impBake', VS_VEG, FS_IMPB);
     prog('impAo', VS_FULL, FS_IMPO);
-    prog('ground', VS_GROUND, FS_GROUNDW, car + low + (q ? ' PCSS' : ''));
-    prog('water', VS_FULL, FS_WATER, sh + low + 'WN=' + QS[q].wn + ' RINGS=' + [1, 2, 3][q]);
+    prog('ground', VS_GROUND, FS_GROUNDW, car + low + (q ? ' PCSS ' : '') + (HDR === gl.RGBA8 ? '' : `WN=${QS[q].wn[0]} FN=${QS[q].wn[1]} RINGS=${q + 1}`));
     prog('veg', VS_VEG, FS_VEG, car + 'LOW');
     prog('imp', VS_IMP, FS_IMP, sh);
     prog('grass', VS_GRASS, FS_GRASS, car);
@@ -6992,10 +7011,17 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('splat', VS_SPLAT, FS_SPLAT);
     prog('wipe', VS_FULL, FS_WIPE);
     prog('fx', VS_FX, FS_FX, 'SUNV');
+    if (HDR === gl.RGBA8) prog('puff', VS_FX, FS_PUFF, 'SUNV');
+    else {
+      prog('low', VS_FULL, FS_LOW);
+      prog('puff', VS_FX, FS_PUFF, 'SUNV LOWA');
+      prog('curt', VS_FULL, FS_CURT, 'SUNV');
+      prog('air', VS_FULL, FS_AIR);
+    }
     prog('mote', VS_MOTE, FS_MOTE, 'SUNV');
     prog('rain', VS_RAIN, FS_RAIN, 'SUNV');
     prog('spl', VS_SPL, FS_SPL, 'SUNV');
-    prog('veil', VS_FULL, FS_VEIL, 'VL=' + (q + 1));
+    prog('veil', VS_FULL, FS_AIR, 'SUNV VEIL ' + (HDR === gl.RGBA8 ? 'SOLO ' : '') + 'VL=' + (q + 1));
     prog('dimp', VS_IMP, FS_DEPTH_IMP);
     prog('flat', VS_IMP, FS_FLAT, 'LANE');
     prog('dstd', VS_STD, FS_DEPTH);
@@ -7081,9 +7107,6 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       RD.cT = T(w, h, HDR, o);
       RD.dT = T(w, h, gl.DEPTH_COMPONENT24, { clamp: 1, near: 1 });
       RD.main = F([RD.cT], RD.dT);
-      /* кадр с отражениями в лужах */
-      RD.wT = T(w, h, HDR, o);
-      RD.wF = F([RD.wT]);
       /* объёмный свет: как посчитан и сглаженный по соседям */
       RD.vT = [0, 1].map(() => T(w >> 1, h >> 1, HDR, { clamp: 1, near: 1 }));
       RD.vF = RD.vT.map(t => F([t]));
@@ -7100,8 +7123,19 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     RD.oh = oh;
     RD.hT = [T(ow, oh, HDR, o), T(ow, oh, HDR, o)];
     RD.hF = RD.hT.map(t => F([t]));
-    RD.mT = T(ow, oh, HDR, o);
+    /* прозрачность собранному кадру не нужна: вдвое более лёгкий формат бережёт и память, и её скорость — в этот кадр ложатся дым, дождь и стекло */
+    RD.mT = T(ow, oh, RD.q > 1 ? HDR : GLOW, o);
     RD.mF = F([RD.mT]);
+    /* мелкий кадр с расстоянием в альфе и слой дыма */
+    if (HDR !== gl.RGBA8) {
+      const lw = ceil(ow / Q.air),
+        lh = ceil(oh / Q.air);
+      RD.lT = T(lw, lh, HDR, o);
+      RD.lF = F([RD.lT]);
+      RD.aT = T(lw, lh, HDR, o);
+      RD.aF = F([RD.aT]);
+      RD.lId = -1;
+    }
     RD.bT = [];
     RD.bF = [];
     let bw = ow >> 1,
@@ -7418,6 +7452,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     PRJJ = M4.id(),
     REP = M4.id(),
     REC = M4.id(),
+    PCAR = M4.id(),
     IP = M4.id();
   {
     LP.fill(0);
@@ -7537,24 +7572,19 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.disable(gl.POLYGON_OFFSET_FILL);
       bind(UNIT.uSh, RD.shT);
     }
-    /* в дождь отражает вся дорога; на низком качестве хватает простых отражений прямо в шейдере земли */
-    RD.wat = HDR !== gl.RGBA8 && ((RD.q > 0 && ENV.wet > 0.02) || POOLS.some(l => hypot(l[0] - C.p[0], l[1] - C.p[2]) < l[2] + 130));
+    /* в дождь отражает вся дорога; на низком качестве и когда телефон не справляется, мокрым камням хватает простых отражений */
+    const wat =
+      HDR === gl.RGBA8 ? 0 : RD.q > 0 && PERF.lv < 2 && ENV.wet > 0.02 ? 2 : POOLS.some(l => hypot(l[0] - C.p[0], l[1] - C.p[2]) < l[2] + 130) ? 1 : 0;
+    /* отражается прошлый кадр: если его нет или камеру переставили, один кадр обходимся простыми отражениями */
+    RD.wat = !RD.first && RD.lId === RD.id - 1 ? wat : 0;
+    if (RD.wat) {
+      bind(UNIT.uZl, RD.lT);
+      bind(UNIT.uPc, RD.hT[RD.hist]);
+    }
     scene(RD.main, RD.VPj, C.p, VIS, Q, true);
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     let p;
-    /* отражения в лужах: читает кадр и глубину */
-    if (RD.wat) {
-      over(RD.wF);
-      p = use(progFinish(PROGS.water), RD.VP);
-      bind(UNIT.uT0, RD.cT);
-      bind(UNIT.uT1, RD.vT[1]);
-      bind(UNIT.uDp, RD.dT);
-      um(p, 'uIVP', RD.IVP);
-      u2(p, 'uNF', C.near, 700);
-      u2(p, 'uWk', RD.churn, RD.churnL);
-      tri();
-    }
     /* объёмный свет, половинное разрешение. Днём без лучей и дождя в воздухе светиться нечему */
     const air = lampI > 20 || ENV.rn > 0 || (RD.ray[0] > 0 && RD.sunSh);
     if (air) {
@@ -7583,7 +7613,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     p = progFinish(PROGS.taa);
     gl.useProgram(p.h);
     bind(UNIT.uDp, RD.dT);
-    bind(UNIT.uT0, RD.wat ? RD.wT : RD.cT);
+    bind(UNIT.uT0, RD.cT);
     bind(UNIT.uT1, RD.hT[RD.hist]);
     bind(UNIT.uT2, RD.vT[1]);
     um(p, 'uRe', REP);
@@ -7595,6 +7625,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u1(p, 'uVk', air ? 1 : 0);
     tri();
     RD.hist = cur;
+    airPass(dt, wat);
     /* размытие в движении по глубине: мир смазан, машина резкая. Выдержка постоянная, поэтому на 30 и на 60 кадрах след одной длины.
        Когда всё сдвинулось меньше чем на точку, смазывать нечего, и кадр просто копируется */
     const [mk, mx] = BLUR[SET.mb] || BLUR[1],
@@ -8017,7 +8048,12 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     drawImp(p, eye);
     gl.enable(gl.CULL_FACE);
     p = use(progFinish(PROGS.ground), VP, eye);
-    u1(p, 'uWt', full && RD.wat ? 1 : 0);
+    u1(p, 'uWt', full ? RD.wat : 0);
+    if (full && RD.wat) {
+      um(p, 'uPv', RD.PVP);
+      um(p, 'uPw', M4.mul(PCAR, RD.PVP, M4.mul(PCAR, RD.pcarM, RD.carI)));
+      u2(p, 'uWk', RD.churn, RD.churnL);
+    }
     /* дорога рисуется туда, куда смотрит камера: в обратную сторону хватает 75 м, поперёк нужны оба конца */
     const nr = nearest(eye[0], eye[2], GN),
       psi = TR.psi[nr.i],
@@ -10669,10 +10705,9 @@ void main(){vec3 r=vec3(0.);for(int i=0;i<14;i++){float a=(float(i)+.5)/14.,b=fr
 vec4 h4(vec3 p){vec4 q=fract(vec4(p.xyzx)*vec4(.1031,.1030,.0973,.1099));q+=dot(q,q.wzxy+33.33);return fract((q.xxyz+q.yzzw)*q.zywx);}
 /* слой мелких капель: p — место, мм; c — ячейка; R — радиусы; f — сколько выпало с прошлого взмаха (у капли свой порог h.w);
    id — номер взмаха, с ним рисунок новый; mr — точка экрана: капля не меньше её, а чтобы на мелком кадре они не слились в рябь, их там реже;
-   A — поворот слоя, чтобы сетки не совпадали */
-void drops(vec2 p,mat2 A,float c,vec2 R,float f,float id,float mr,float k,inout float F,inout vec2 G){vec2 q=p*A/c+A[0].yx*37.,b=floor(q),j=vec2(0.);
- for(int i=0;i<4;i++){vec2 n=b+vec2(i&1,i>>1);vec4 h=h4(vec3(n,id));float r=mix(R.x,R.y,h.z*h.z*h.z),t=max(r,1.)/mr,a=f*min(t*t,1.)-h.w;if(a<=0.)continue;vec2 e=(q+.38-n-.76*h.xy)*c;
-  r=max(r*min(1.,.7+a*2.),mr);float sx=(h.y-.5)*.9,sy=mix(.62,1.08,h.x);e.x+=e.y*sx;e.y*=sy;float z=1.-dot(e,e)*.5/(r*r);if(z>0.){F+=z*z*k;j-=vec2(e.x,e.x*sx+e.y*sy)*(2.*z*k/(r*r));}}G+=A*j;}
+   A — поворот слоя, чтобы сетки не совпадали. Капля целиком помещается в своей клетке: соседние можно не спрашивать, это вчетверо дешевле */
+void drops(vec2 p,mat2 A,float c,vec2 R,float f,float id,float mr,float k,inout float F,inout vec2 G){vec2 q=p*A/c+A[0].yx*37.,b=floor(q);vec4 h=h4(vec3(b,id));float r=min(mix(R.x,R.y,h.z*h.z*h.z),c*.36),t=max(r,1.)/mr,a=f*min(t*t,1.)-h.w;if(a<=0.)return;
+ r=max(r*min(1.,.7+a*2.),mr);float sx=(h.y-.5)*.9,sy=mix(.62,1.08,h.x);vec2 g=min(r*vec2(1.3,1.25/sy)/c,.5),e=(q-b-g-(1.-2.*g)*fract(h.xy*vec2(7.13,5.71)+h.z))*c;e.x+=e.y*sx;e.y*=sy;float z=1.-dot(e,e)*.5/(r*r);if(z>0.){F+=z*z*k;G-=A*(vec2(e.x,e.x*sx+e.y*sy)*(2.*z*k/(r*r)));}}
 /* поле и градиент → маска капли M и наклон поверхности n: середина плоская, край крутой; mm — точка экрана, мм */
 float skin(float F,vec2 G,float mm,out vec2 n,out float gm){gm=length(G);float w=gm*mm*.8+.006,r2=clamp((1.-sqrt(clamp(F,TF,1.)))*2.,0.,1.);
  n=-G/max(gm,1e-3)*pow(r2,clamp(.70-.40*log2(gm+.01),.6,1.8))*.95;return smoothstep(TF-w,TF+w,F);}
@@ -10991,8 +11026,17 @@ void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;flo
   /* vS — светит ли солнце на это место стекла: тени деревьев бегут по нему, и вуаль мерцает */
   const VS_GLASS =
     GL_LIGHT +
-    `in vec3 aP;uniform mat4 uM,uVP;out vec3 P,O;out float vS;void main(){O=aP;P=(uM*vec4(aP,1.)).xyz;gl_Position=uVP*vec4(P,1.);
- vS=uSunC.g>0.?sunVis(P,vec3(0.)):0.;}`;
+    `in vec3 aP;uniform mat4 uM,uVP;out vec3 P,O;out float vS;
+#ifdef WET
+uniform sampler2D uT3;flat out vec3 Rd;
+#endif
+void main(){O=aP;P=(uM*vec4(aP,1.)).xyz;gl_Position=uVP*vec4(P,1.);
+ vS=uSunC.g>0.?sunVis(P,vec3(0.)):0.;
+#ifdef WET
+ /* свет дороги впереди: им искрят ночные капли */
+ Rd=textureLod(uT3,vec2(.5,.40),3.).rgb;
+#endif
+}`;
   /* Место на стекле, м → карта поля */
   const GL_GBX = `const vec4 GB=vec4(${GBX.x},${GBX.s},${GBX.w},${GBX.h});const float SQ=${GSQ};`;
   /* ── Вода в шейдере ──
@@ -11005,8 +11049,9 @@ void main(){vec3 V=normalize(uEye-P);if(uMode<.5){vec3 c=texture(uT0,uv).rgb;flo
 /* что видно по направлению D: кадр, а мимо него — лес, небо и дорога из отражений; l — уровень размытия */
 vec3 seen(vec3 D,float l){vec4 q=uVP*vec4(D,0.);vec2 t=q.xy/max(q.w,1e-3)*.5+.5,e=abs(t-.5);vec4 c=textureLod(uT3,clamp(t,.01,.99),l);
  float k=step(.02,q.w)*smoothstep(.60,.5,max(e.x,e.y))*smoothstep(.10,.45,c.a);if(k>.99)return c.rgb/c.a;
-#ifdef LOWQ
- vec3 b=mix(uGndA+uWood*2.,skyR(D,3.),smoothstep(.0,.35,D.y));
+#if WL<3
+ /* небо видно только над стеной леса по бокам дороги: то же, что env, но без рисунка веток */
+ vec3 b=mix(mix(uWood*.9,skyR(D,3.)*1.3,smoothstep(1.2,2.5,D.y/max(abs(dot(D.xz,vec2(-uRd.y,uRd.x))),.06))),vec3(.30,.235,.17)*(uSkyA*.5+uSunC*max(uSunD.y,0.)*.35),smoothstep(.0,-.08,D.y));
 #else
  vec3 b=env(P,D,.3);
 #endif
@@ -11022,7 +11067,7 @@ vec3 bend(vec3 V,vec3 n,vec3 x,vec2 g,float l,vec3 dk,vec3 hl,float hs,float sn)
  vec2 k=g-mix(vec2(.10,.40),vec2(.26,-.52),uWa.y);c+=hl*exp(-dot(k,k)*hs);return mix(dk,c,t);}
 /* цвет воды: s — место на экране, k — крутизна поля на точку экрана: чем капля мельче, тем сильнее в ней сжат вид */
 vec3 wetc(vec3 V,vec2 s,vec3 n,vec3 x,vec2 g,float k,float sn){vec4 a=textureLod(uT3,s,4.5);
- vec3 dk=a.rgb/max(a.a,.05)*.07,rd=textureLod(uT3,vec2(.5,.40),3.).rgb,hl=uSkyA*uWa.y*1.5+mix(rd,vec3(dot(rd,vec3(.3,.6,.1))),.45)*(1.-uWa.y)*4.;return bend(V,n,x,g,clamp(log2(26.*k+1.),.5,5.),dk,hl,mix(mix(22.,7.,smoothstep(.12,.7,k)),60.,uWa.y),sn);}
+ vec3 dk=a.rgb/max(a.a,.05)*.07,rd=Rd,hl=uSkyA*uWa.y*1.5+mix(rd,vec3(dot(rd,vec3(.3,.6,.1))),.45)*(1.-uWa.y)*4.;return bend(V,n,x,g,clamp(log2(26.*k+1.),.5,5.),dk,hl,mix(mix(22.,7.,smoothstep(.12,.7,k)),60.,uWa.y),sn);}
 /* струйки бокового стекла: по полосе w бежит капля — вниз по y, — за ней рвущаяся нить; ph — сколько пробежал поток, мм; k — доля занятых полос */
 void runs(vec2 p,float w,float ph,float k,inout float F,inout vec2 G,inout float ow){float i=floor(p.x/w);vec4 h=h4(vec3(i,7.,3.));float L=190.+170.*h.x,y=p.y+ph*(.55+.9*h.y)+h.z*L,c=floor(y/L),e=y-c*L-9.;vec4 q=h4(vec3(i,c,5.));if(q.w>k)return;
  float n=textureLod(uNz,vec2(p.y*.0021+q.x,i*.37),1.).r,dx=p.x-(i+.5+(n-.5)*1.1)*w,r=1.9+2.1*q.y,T=60.+110.*q.z,z=1.-.5*(dx*dx+e*e*.5)/(r*r);if(z>0.){F+=z*z;G-=vec2(dx,e*.5)*2.*z/(r*r);}
@@ -11032,6 +11077,7 @@ void runs(vec2 p,float w,float ph,float k,inout float F,inout vec2 G,inout float
     GL_LIGHT +
     `in vec3 P,O;in float vS;uniform sampler2D uT0,uT1,uT2,uT3,uT4;uniform vec2 uPx,uTx,uAn;uniform vec3 uLg,uLb;uniform float uDirt,uSide,uCr;uniform vec4 uGw,uW[2],uWs;out vec4 o;
 #ifdef WET
+flat in vec3 Rd;
 ` +
     GL_WATER +
     `#endif
@@ -11067,11 +11113,11 @@ void main(){vec2 s=gl_FragCoord.xy*uPx,g=vec2(O.x,(O.z+.9)/.7809);float px=lengt
  vec2 uv=(pq-uGw.xy)/uGw.zw;uv.y=1.-uv.y;vec4 b=texture(uT0,uv),y=texture(uT1,uv);
  float n1=texture(uNz,pq*.0045).r,n2=texture(uNz,pq*.021).g;
  /* щётки и их дуги: в полярных координатах каждой оси */
- vec4 bl=vec4(0.);float zn=0.;
+ vec4 bl=vec4(0.);float zn=0.;vec4 ra=vec4(9.,0.,9.,0.);
 #ifdef WET
  vec4 l=vec4(uWa.x,60.,0.,0.);vec4 wn=texture(uNz,g*vec2(19.,14.));float F=0.,ed=0.;vec2 G=vec2(0.),pl=vec2(9.,0.);
 #endif
- for(int i=0;i<2;i++){vec2 e=g-uW[i].xy;float r=length(e),L=uW[i].z;if(e.y<=0.||r>L+.02)continue;float th=atan(e.y,e.x);if(r<L+.002){vec4 k=blade(r,th,L,px);bl=k+bl*(1.-k.a);}
+ for(int i=0;i<2;i++){vec2 e=g-uW[i].xy;float r=length(e),L=uW[i].z;if(e.y<=0.||r>L+.02)continue;float th=atan(e.y,e.x);if(i==0)ra.xy=vec2(r,th);else ra.zw=vec2(r,th);if(r<L+.002){vec4 k=blade(r,th,L,px);bl=k+bl*(1.-k.a);}
   float in_=smoothstep(L,L-.004,r)*smoothstep(.095,.10,r)*smoothstep(2.02,1.99,th);zn=max(zn,in_);
 #ifdef WET
   float rr=r+(wn.r-.5)*.004;if(rr<L&&rr>.097&&th<2.007){vec4 k=texture(uGl,vec2(e.y/(e.x+r)*.58,.5));if(k.x<l.x)l=k;if(k.y<pl.x)pl=vec2(k.y,k.z+float(i)*17.);
@@ -11105,14 +11151,16 @@ void main(){vec2 s=gl_FragCoord.xy*uPx,g=vec2(O.x,(O.z+.9)/.7809);float px=lengt
  /* пласт воды из лужи: крупные складки, их сносит вверх */
  if(uWb.x>.01){vec4 t=texture(uNz,vec2(g.x*1.3,(g.y-uWb.w*.55)*.8)),u=texture(uNz,vec2(g.x*3.1,(g.y-uWb.w*.8)*1.9)+t.rg*.4);sl+=((t.rg-.5)*.9+(u.gr-.5)*.6)*uWb.x*.55;}
  /* тонкие дуговые нити сразу за щёткой */
- float dl=0.;if(pl.x<1.4){for(int i=0;i<2;i++){vec2 e=g-uW[i].xy;float r=length(e);if(r<uW[i].z&&e.y>0.){float t=texture(uNz,vec2(r*8.3+pl.y*.37,atan(e.y,e.x)*.13+pl.y*.13)).r,k=(t-.5)*22.,z=exp(-k*k)*exp(-pl.x*2.6)*smoothstep(.40,.62,texture(uNz,vec2(r*2.,atan(e.y,e.x)*.9)+pl.y*.21).g);sl+=e/r*k*z*.15;dl=max(dl,z);}}}
+ if(pl.x<1.4){for(int i=0;i<2;i++){vec2 e=i==0?ra.xy:ra.zw;if(e.x<uW[i].z){float k=(textureLod(uNz,vec2(e.x*8.3+pl.y*.37,e.y*.13+pl.y*.13),0.).r-.5)*22.;if(abs(k)<2.2){float z=exp(-k*k-pl.x*2.6)*smoothstep(.40,.62,textureLod(uNz,vec2(e.x*2.,e.y*.9)+pl.y*.21,0.).g);sl+=vec2(cos(e.y),sin(e.y))*k*z*.15;}}}}
  vec2 su=s-sl*uFc;if(texture(uT2,su).a>.5)su=s;vec3 col=textureLod(uGc,su,0.).rgb;col=col*(1.-bl.a)+bl.rgb;
  {vec2 n;float gm,M=skin(F,G,mm,n,gm);if(M>.004)col=mix(col,wetc(V,s,mat3(uM)*vec3(0.,.7809,-.6247),uM[0].xyz,n+sl,gm*mm,vS),M);}
 #endif
  /* грязь: дождь смывает её, под щётками быстро, по углам медленно; мокрая темнее */
  float ws=mix(uWs.y,uWs.x,zn);b.r=max(b.r-ws*(.75+.6*n2),0.);b.g*=1.-ws;
- vec2 e=uTx;float hx=texture(uT0,uv+vec2(e.x,0.)).r-texture(uT0,uv-vec2(e.x,0.)).r+(texture(uT1,uv+vec2(e.x*2.,0.)).r-texture(uT1,uv-vec2(e.x*2.,0.)).r)*.8,hy=texture(uT0,uv+vec2(0.,e.y)).r-texture(uT0,uv-vec2(0.,e.y)).r+(texture(uT1,uv+vec2(0.,e.y*2.)).r-texture(uT1,uv-vec2(0.,e.y*2.)).r)*.8;
  float mud=smoothstep(.16,.52,b.r*uDirt+y.r+(n2-.5)*.10),film=b.g*(.55+.45*uDirt)*(1.+1.6*uWs.z*zn)+y.g*.35;
+ float hx=0.,hy=0.;vec2 ux=dFdx(uv),uy=dFdy(uv);if(mud>.004){vec2 e=uTx;
+#define DT(t,a) textureGrad(t,uv+a,ux,uy).r
+  hx=DT(uT0,vec2(e.x,0.))-DT(uT0,-vec2(e.x,0.))+(DT(uT1,vec2(e.x*2.,0.))-DT(uT1,-vec2(e.x*2.,0.)))*.8;hy=DT(uT0,vec2(0.,e.y))-DT(uT0,-vec2(0.,e.y))+(DT(uT1,vec2(0.,e.y*2.))-DT(uT1,-vec2(0.,e.y*2.)))*.8;}
  /* свет снаружи по рельефу и просвет яркой дороги */
 #ifdef WET
  vec4 bv=textureLod(uT3,s,3.5);vec3 blur=bv.rgb/max(bv.a,.2);
@@ -11791,7 +11839,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     if (!G.cp || G.cp.w !== w || G.cp.h !== h) {
       for (const t of [G.cp, G.sc]) if (t) gl.deleteTexture(t);
       for (const f of [G.cf, G.sf]) if (f) gl.deleteFramebuffer(f);
-      G.cp = tex2(w, h, HDR, { clamp: 1 });
+      G.cp = tex2(w, h, RD.q > 1 ? HDR : GLOW, { clamp: 1 });
       G.cf = fbo([G.cp]);
       G.sc = tex2(w >> 2, h >> 2, HDR, { clamp: 1, mip: 1 });
       G.sf = fbo([G.sc]);
@@ -14439,11 +14487,29 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;k=aK;vec3 P=aI.x
  if(aJ.w>0.){vec3 v=aJ.xyz*aJ.w;float l=length(v);vec3 sd=normalize(cross(v+vec3(1e-4),V))*s,al=l>1e-4?v/l*s:uCu*s;P+=v*.5*c.y+al*c.y+sd*c.x;}
  else{float a=aK.z*6.283+aK.w*(aK.z-.5)*1.6;vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*c;if(ty==6.)r=c;P+=(uCr*r.x+uCu*r.y)*s;}
  gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;/* пыль у самых глаз прозрачна: не тратим на неё закраску */if(ty==3.&&vz<.55||ty!=9.&&cab(uEye)<.5&&cab(aI.xyz)<.5)gl_Position=vec4(2.,2.,2.,1.);}`;
+  /* Дым, пыль, пар и водяная пыль. У них нет мелких деталей, а слоёв друг на друге десятки, поэтому они рисуются в слой в несколько раз мельче картинки
+     (LOWA; расстояние до мира лежит там же готовым, в альфе uZl) и ложатся на неё одним разом — FS_AIR */
+  const FS_PUFF = `in vec2 q;flat in vec4 k;in vec3 L;in float vz;uniform sampler2D uNz;out vec4 o;
+#ifdef LOWA
+uniform highp sampler2D uZl;
+#else
+uniform highp sampler2D uDp;uniform vec2 uPx,uNF;
+#endif
+void main(){float r=length(q);if(r>1.17)discard;
+#ifdef LOWA
+ float zs=texelFetch(uZl,ivec2(gl_FragCoord.xy),0).a;
+#else
+ float zs=2.*uNF.x*uNF.y/(uNF.y+uNF.x-(texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.)*(uNF.y-uNF.x));
+#endif
+ if(zs<vz)discard;float n=texture(uNz,q*.17+k.z*7.).r*.65+texture(uNz,q*.42+k.z*3.+k.w*.1).g*.35,a=smoothstep(1.,.15,r+(n-.5)*1.1)*k.x*smoothstep(0.,1.,(zs-vz)*1.1)*smoothstep(.35,2.4,vz);vec3 c=k.y<.5?vec3(.62,.50,.385):k.y<7.5?vec3(.62):vec3(.045,.043,.042);o=vec4(c*L*a,a);}`;
+  /* мелкий кадр: цвет и расстояние от глаза, м. По нему слой дыма ищет, что его закрывает, а мокрая дорога следующего кадра — своё отражение */
+  const FS_LOW = `in vec2 v;uniform sampler2D uT0;uniform highp sampler2D uDp;uniform vec2 uPx,uNF;out vec4 o;
+void main(){vec2 h=uPx*.8;vec3 c=texture(uT0,v-h).rgb+texture(uT0,v+h).rgb+texture(uT0,v+vec2(h.x,-h.y)).rgb+texture(uT0,v+vec2(-h.x,h.y)).rgb;
+ o=vec4(min(c*.25,vec3(60.)),2.*uNF.x*uNF.y/(uNF.y+uNF.x-(texture(uDp,v).r*2.-1.)*(uNF.y-uNF.x)));}`;
   const FS_FX = `in vec2 q;flat in vec4 k;in vec3 L;in float vz;uniform sampler2D uNz;uniform highp sampler2D uDp;uniform vec2 uPx,uNF;out vec4 o;
 void main(){float z=texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.,zs=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x)),ty=floor(k.y+.5),r=length(q);
  if(ty==6.){float f=smoothstep(-.12,.02,zs-vz);float g=exp(-r*r*26.)*1.2+exp(-r*7.)*.35+exp(-abs(q.y)*46.)*exp(-abs(q.x)*3.6)*.22;o=vec4(vec3(1.,.88,.70)*g*k.x*f*smoothstep(1.,.6,r),0.);return;}
  if(zs<vz)discard;
- if(ty<.5||ty==3.||ty==7.||ty==8.){float n=texture(uNz,q*.17+k.z*7.).r*.65+texture(uNz,q*.42+k.z*3.+k.w*.1).g*.35,a=smoothstep(1.,.15,r+(n-.5)*1.1)*k.x*smoothstep(0.,1.,(zs-vz)*1.1)*smoothstep(.35,2.4,vz);vec3 c=ty<.5?vec3(.62,.50,.385):ty<7.5?vec3(.62):vec3(.045,.043,.042);o=vec4(c*L*a,a);return;}
  /* осколок стекла: треугольник, вспыхивает, когда поворачивается к свету */
  if(ty==9.){if(max(-q.y*.9,abs(q.x)*.9+q.y*.5)>.5)discard;float g=pow(abs(sin(k.w*41.+k.z*61.)),7.);o=vec4(L*(.2+5.*g)*k.x,.18*k.x);return;}
  if(ty==4.){float a=smoothstep(1.,.2,r)*k.x;o=vec4(vec3(9.,3.6,.9)*a,0.);return;}
@@ -14483,22 +14549,42 @@ void main(){float id=float(gl_InstanceID),k=fract(id*.61803),ly=k<.07?0.:k<.40?1
  vec3 P=p+u*.5*c.y;a*=cab(P);P+=normalize(cross(u+vec3(1e-5),V))*w*c.x;gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;
  c0=vec4(drop(p,V/d)*a,a*.34);}`;
   const FS_RAIN = `in vec2 q;in vec4 c0;in float vz;uniform highp sampler2D uDp;uniform vec2 uPx,uNF;out vec4 o;void main(){float z=texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.,zs=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x));if(zs<vz)discard;o=c0*exp(-q.x*q.x*2.6)*(1.-q.y*q.y);}`;
-  /* Дальние струи и пелена: слои-цилиндры с осью вдоль скорости капель. uRa — ось и пройденный каплями путь, uRx и uRy — поперечные оси */
-  const FS_VEIL =
+  /* занавеси дождя: дальний лес то проступает, то тонет. Они ложатся в слой дыма первыми */
+  const FS_CURT =
+    GL_LIGHT +
+    `in vec2 v;uniform highp sampler2D uZl;uniform mat4 uIVP;uniform vec4 uRw,uRq;out vec4 o;
+void main(){float z=texelFetch(uZl,ivec2(gl_FragCoord.xy),0).a;o=vec4(0.);if(z<12.)return;vec4 f=uIVP*vec4(v*2.-1.,1.,1.);vec3 D=normalize(f.xyz/f.w-uEye);
+ float az=atan(D.x,-D.z)*.159155,n=textureLod(uNz,vec2(az*5.+uRw.x*.0012,D.y*.5+uT*.045),1.).r*.6+textureLod(uNz,vec2(az*19.-uRw.y*.002,D.y*.8+uT*.16),1.).g*.4,h=uRq.z*smoothstep(16.,95.,z)*(.06+.42*smoothstep(.34,.70,n));o=vec4(fogK(D)*h,h);}`;
+  /* Слой дыма ложится на кадр. Где соседние точки слоя лежат на разной глубине, берём те, что ближе к глубине самой точки: края машины и стволов
+     остаются чёткими. VEIL — заодно дальние струи дождя: слои-цилиндры с осью вдоль скорости капель. uRa — ось и пройденный каплями путь,
+     uRx и uRy — поперечные оси. SOLO — слоя нет, только струи */
+  const FS_AIR =
+    `#ifdef VEIL
+` +
     GL_LIGHT +
     GL_RAIN +
-    `in vec2 v;uniform highp sampler2D uDp;uniform mat4 uIVP;uniform vec4 uRa;uniform vec3 uRx,uRy;out vec4 o;
+    `uniform mat4 uIVP;uniform vec4 uRa;uniform vec3 uRx,uRy;
 float h2(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
-void main(){vec4 f=uIVP*vec4(vec3(v,texture(uDp,v).r)*2.-1.,1.);vec3 E=f.xyz/f.w-uEye;float L=length(E);vec3 D=E/L;if(L<3.)discard;
- float cs=dot(D,uRa.xyz),sn=sqrt(max(1.-cs*cs,1e-5)),ph=atan(dot(D,uRx),dot(D,uRy))*.1591549+.5;vec4 s=vec4(0.);
+#endif
+in vec2 v;uniform highp sampler2D uDp,uZl;uniform sampler2D uAr;uniform vec2 uNF;out vec4 o;
+void main(){float zd=texture(uDp,v).r;vec4 s=vec4(0.);
+#ifdef VEIL
+ vec4 f=uIVP*vec4(vec3(v,zd)*2.-1.,1.);vec3 E=f.xyz/f.w-uEye;float L=length(E);if(L>3.){vec3 D=E/L;
+ float cs=dot(D,uRa.xyz),sn=sqrt(max(1.-cs*cs,1e-5)),ph=atan(dot(D,uRx),dot(D,uRy))*.1591549+.5;
  for(int i=0;i<VL;i++){float g=float(i),R=7.5+6.5*g+3.*g*g,ds=R/sn;if(ds>L||ds>62.)continue;
-  float N=floor(mix(330.,760.,g*.5)),x=ph*N,cx=floor(x),cp=6.2831853*sn/(N*uRq.x),r1=h2(vec2(cx+g*131.,7.)),ln=1.5+.9*g,y=(R*cs/sn-uRa.w*(.94+.12*r1))/ln+r1*37.,cy=floor(y),fy=(y-cy)/clamp(uRq.w/ln,.12,.8),r=h2(vec2(cx+g*131.,mod(cy,8192.)));
-  if(r>.25+.65*uRq.z||fy>1.)continue;
-  float w0=.0015/(ds*uRq.x),w=max(w0,.75),k=(x-cx-.5-(r1-.5)*.6)*cp/w,a=exp(-k*k)*4.*fy*(1.-fy)*min(w0/w*1.7,1.)*smoothstep(2.,5.,cp)*smoothstep(62.,40.,ds)*(.45+.55*r1)*.62;
-  s+=vec4(drop(uEye+D*ds,D),.42)*a*(1.-s.a);}
- /* занавеси дождя: дальний лес то проступает, то тонет */
- float az=atan(D.x,-D.z)*.159155,n=textureLod(uNz,vec2(az*5.+uRw.x*.0012,D.y*.5+uT*.045),1.).r*.6+textureLod(uNz,vec2(az*19.-uRw.y*.002,D.y*.8+uT*.16),1.).g*.4,h=uRq.z*smoothstep(16.,95.,L)*(.06+.42*smoothstep(.34,.70,n));
- s+=vec4(fogK(D)*h,h)*(1.-s.a);o=s;}`;
+  float N=floor(mix(330.,760.,g*.5)),x=ph*N,cx=floor(x),cp=6.2831853*sn/(N*uRq.x);if(cp<2.)continue;float r1=h2(vec2(cx+g*131.,7.)),ln=1.5+.9*g,y=(R*cs/sn-uRa.w*(.94+.12*r1))/ln+r1*37.,cy=floor(y),fy=(y-cy)/clamp(uRq.w/ln,.12,.8);if(fy>1.)continue;
+  float w0=.0015/(ds*uRq.x),w=max(w0,.75),k=(x-cx-.5-(r1-.5)*.6)*cp/w;if(abs(k)>2.4||h2(vec2(cx+g*131.,mod(cy,8192.)))>.25+.65*uRq.z)continue;
+  float a=exp(-k*k)*4.*fy*(1.-fy)*min(w0/w*1.7,1.)*smoothstep(2.,5.,cp)*smoothstep(62.,40.,ds)*(.45+.55*r1)*.62;
+  s+=vec4(drop(uEye+D*ds,D),.42)*a*(1.-s.a);}}
+#endif
+#ifndef SOLO
+ float z=2.*uNF.x*uNF.y/(uNF.y+uNF.x-(zd*2.-1.)*(uNF.y-uNF.x));ivec2 M=textureSize(uZl,0)-1;vec2 p=v*vec2(M+1)-.5,t=fract(p);ivec2 b=ivec2(floor(p)),b0=max(b,ivec2(0)),b1=min(b+1,M);
+ vec4 e=abs(vec4(texelFetch(uZl,b0,0).a,texelFetch(uZl,ivec2(b1.x,b0.y),0).a,texelFetch(uZl,ivec2(b0.x,b1.y),0).a,texelFetch(uZl,b1,0).a)/z-1.),a;
+ if(max(max(e.x,e.y),max(e.z,e.w))<.07)a=texture(uAr,v);
+ else{vec4 k=(vec4((1.-t.x)*(1.-t.y),t.x*(1.-t.y),(1.-t.x)*t.y,t.x*t.y)+.004)/(.004+e*e);a=(texelFetch(uAr,b0,0)*k.x+texelFetch(uAr,ivec2(b1.x,b0.y),0)*k.y+texelFetch(uAr,ivec2(b0.x,b1.y),0)*k.z+texelFetch(uAr,b1,0)*k.w)/(k.x+k.y+k.z+k.w);}
+ s+=a*(1.-s.a);
+#endif
+ o=s;}`;
   /* Всплески капель у земли: aI — точка и миг падения. Корона из брызг и расходящийся ободок */
   const VS_SPL =
     GL_LIGHT +
@@ -14516,19 +14602,22 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   function buildFx(q) {
     FX.cap = [300, 620, 1050][q];
     FX.P = new Float32Array(FX.cap * FXS);
-    FX.D = new Float32Array((FX.cap + 12) * 12);
-    FX.buf = vbo((FX.cap + 12) * 48, gl.DYNAMIC_DRAW);
-    FX.va = vao([
-      {
-        buf: FX.buf,
-        stride: 48,
-        at: [
-          [5, 4, gl.FLOAT, 0, 0, 1],
-          [6, 4, gl.FLOAT, 0, 16, 1],
-          [7, 4, gl.FLOAT, 0, 32, 1],
-        ],
-      },
-    ]);
+    FX.D = [0, 1].map(() => new Float32Array((FX.cap + 12) * 12));
+    FX.buf = vbo((FX.cap + 12) * 96, gl.DYNAMIC_DRAW);
+    FX.va = [0, 1].map(i =>
+      vao([
+        {
+          buf: FX.buf,
+          stride: 48,
+          base: i * (FX.cap + 12) * 48,
+          at: [
+            [5, 4, gl.FLOAT, 0, 0, 1],
+            [6, 4, gl.FLOAT, 0, 16, 1],
+            [7, 4, gl.FLOAT, 0, 32, 1],
+          ],
+        },
+      ]),
+    );
     FX.mn = [150, 300, 520][q];
     FX.mv = gl.createVertexArray();
     FX.i = 0;
@@ -14854,7 +14943,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     R.buf = vbo(R.D, gl.DYNAMIC_DRAW);
     R.va = vao([{ buf: R.buf, stride: 16, at: [[5, 4, gl.FLOAT, 0, 0, 1]] }]);
   }
-  function drawRain(dt) {
+  function rainStep(dt) {
     const k = ENV.rn,
       R = RAIN;
     /* скорость камеры сглажена: от тряски ось дальних слоёв не должна дрожать */
@@ -14880,33 +14969,32 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         { st: 0.006, g: 0.13, dr: 0.2 },
       );
     }
-    if (k < 0.008) return;
+    R.on = k >= 0.008;
+    if (!R.on) return;
     const W = WIND,
-      wx = W.d[0] * W.v,
-      wz = W.d[1] * W.v,
       /* вклад хода приглушён, штрихи остаются ближе к отвесным: иначе на скорости дождь похож на снег */
-      v = [wx - R.v[0] * 0.55, -7.8 - R.v[1] * 0.55, wz - R.v[2] * 0.55],
-      l = vlen(v),
-      a = (R.a = vmul(v, 1 / l)),
-      T = 0.027,
-      ex = 2 * tan(CAM.fov / 2),
-      set = p => {
-        u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
-        u2(p, 'uNF', CAM.near, 700);
-        u4(p, 'uRw', W.s[0], W.s[1], wx, wz);
-        u4(p, 'uRq', ex / RD.oh, T, k, l * T * 1.5);
-        return p;
-      };
+      v = [W.d[0] * W.v - R.v[0] * 0.55, -7.8 - R.v[1] * 0.55, W.d[1] * W.v - R.v[2] * 0.55],
+      l = vlen(v);
+    R.a = vmul(v, 1 / l);
+    R.l = l;
     R.s = (R.s + l * dt) % 60000;
     /* поперечная ось едет за продольной без скачков */
-    R.x = vnorm(vsub(R.x, vmul(a, vdot(R.x, a))));
+    R.x = vnorm(vsub(R.x, vmul(R.a, vdot(R.x, R.a))));
+  }
+  function rainUni(p) {
+    const W = WIND,
+      T = 0.027;
+    u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
+    u2(p, 'uNF', CAM.near, 700);
+    u4(p, 'uRw', W.s[0], W.s[1], W.d[0] * W.v, W.d[1] * W.v);
+    u4(p, 'uRq', (2 * tan(CAM.fov / 2)) / RD.oh, T, ENV.rn, RAIN.l * T * 1.5);
+    return p;
+  }
+  function drawRain(dt) {
+    const k = ENV.rn,
+      R = RAIN;
+    if (!R.on) return;
     bind(UNIT.uDp, RD.dT);
-    let p = set(use(progFinish(PROGS.veil), RD.VP, CAM.p));
-    um(p, 'uIVP', RD.IVP);
-    u4(p, 'uRa', a[0], a[1], a[2], R.s);
-    u3(p, 'uRx', R.x);
-    u3(p, 'uRy', vcross(a, R.x));
-    tri();
     /* всплески: у каждой новой капли своя точка перед камерой, со временем она остаётся на месте */
     const D = R.D,
       f = vnorm([CAM.f[0], 0, CAM.f[2]]);
@@ -14929,11 +15017,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, R.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, D);
-    p = set(use(progFinish(PROGS.spl), RD.VP, CAM.p));
+    let p = rainUni(use(progFinish(PROGS.spl), RD.VP, CAM.p));
     u3(p, 'uCr', vnorm(vcross(CAM.f, CAM.u)));
     gl.bindVertexArray(R.va);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, R.sp);
-    p = set(use(progFinish(PROGS.rain), RD.VP, CAM.p));
+    p = rainUni(use(progFinish(PROGS.rain), RD.VP, CAM.p));
     u3(p, 'uVel', FX.vel);
     u3(p, 'uFw', CAM.f);
     gl.bindVertexArray(VAO0);
@@ -14943,33 +15031,148 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   function fxOnly(dt) {
     fxStep(dt);
   }
-  function drawFx(dt) {
-    if (!FX.on) return;
-    fxStep(dt);
+  /* Воздух: слой дыма, пыли, пара и пелены дождя в несколько раз мельче картинки. Считается до того, как открыт сам кадр: мобильной видеокарте
+     каждая смена цели посреди кадра стоит записи и чтения всей картинки. wat — следующему кадру нужен мелкий кадр для отражений */
+  const AIR = { n: [0, 0], on: false, box: null, B: [0, 0, 0, 0] };
+  function airPass(dt, wat) {
+    const A = AIR,
+      low = HDR !== gl.RGBA8;
+    rainStep(dt);
+    A.n[0] = A.n[1] = 0;
+    if (FX.on) {
+      fxStep(dt);
+      fxFill();
+    }
+    const n = A.n[0],
+      rain = RAIN.on && FX.on;
+    A.on = rain || (low && n > 0);
+    if (!low || !(A.on || wat)) return;
+    gl.disable(gl.BLEND);
+    over(RD.lF);
+    let p = progFinish(PROGS.low);
+    gl.useProgram(p.h);
+    bind(UNIT.uT0, RD.hT[RD.hist]);
+    bind(UNIT.uDp, RD.dT);
+    u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
+    u2(p, 'uNF', CAM.near, 700);
+    tri();
+    RD.lId = RD.id;
+    if (!A.on) return;
+    bind(UNIT.uZl, RD.lT);
+    over(RD.aF);
+    if (rain) {
+      p = rainUni(use(progFinish(PROGS.curt), RD.VP, CAM.p));
+      um(p, 'uIVP', RD.IVP);
+      tri();
+    } else {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    if (n) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      drawPuffs();
+      gl.disable(gl.BLEND);
+    }
+  }
+  function camAxes(p) {
+    const r = vnorm(vcross(CAM.f, CAM.u));
+    u3(p, 'uCr', r);
+    u3(p, 'uCu', vcross(r, CAM.f));
+    u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
+    u2(p, 'uNF', CAM.near, 700);
+  }
+  function drawPuffs() {
+    camAxes(use(progFinish(PROGS.puff), RD.VP, CAM.p));
+    gl.bindVertexArray(FX.va[0]);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, AIR.n[0]);
+  }
+  /* положить слой на кадр. Без дождя — только туда, где есть дым */
+  function drawAir() {
+    const A = AIR;
+    if (!A.on) return;
+    bind(UNIT.uDp, RD.dT);
+    bind(UNIT.uZl, RD.lT);
+    bind(UNIT.uAr, RD.aT);
+    let p;
+    if (RAIN.on) {
+      p = rainUni(use(progFinish(PROGS.veil), RD.VP, CAM.p));
+      um(p, 'uIVP', RD.IVP);
+      u4(p, 'uRa', RAIN.a[0], RAIN.a[1], RAIN.a[2], RAIN.s);
+      u3(p, 'uRx', RAIN.x);
+      u3(p, 'uRy', vcross(RAIN.a, RAIN.x));
+    } else {
+      p = progFinish(PROGS.air);
+      gl.useProgram(p.h);
+      u2(p, 'uNF', CAM.near, 700);
+      const [a, b, c, d] = A.B,
+        x = floor((a * 0.5 + 0.5) * RD.ow) - 4,
+        y = floor((b * 0.5 + 0.5) * RD.oh) - 4;
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(max(x, 0), max(y, 0), max(ceil((c * 0.5 + 0.5) * RD.ow) + 4 - max(x, 0), 0), max(ceil((d * 0.5 + 0.5) * RD.oh) + 4 - max(y, 0), 0));
+    }
+    tri();
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  /* Живые частицы в видеопамять: n[0] — дым и пыль, n[1] — комья, капли, искры; B — место дыма в кадре, от −1 до 1 */
+  function fxFill() {
     const P = FX.P,
-      D = FX.D;
-    let n = 0;
+      N = AIR.n,
+      B = AIR.B,
+      V = RD.VP,
+      kx = PRJ[0],
+      ky = PRJ[5];
+    B[0] = B[1] = 1;
+    B[2] = B[3] = -1;
     for (let i = 0; i < FX.cap; i++) {
       const k = i * FXS;
       if (P[k + 9] <= 0) continue;
       const t = P[k + 8] / P[k + 9],
-        o = n * 12,
         ty = P[k + 11],
-        f = ty === 1 || ty === 5 || ty === 4 || ty > 8 ? (t < 0.8 ? 1 : (1 - t) * 5) : min(1, t * 7) * (1 - t) * (1 - t);
-      D[o] = P[k];
-      D[o + 1] = P[k + 1];
-      D[o + 2] = P[k + 2];
+        soft = ty === 0 || ty === 3 || ty === 7 || ty === 8,
+        f = soft || ty === 2 ? min(1, t * 7) * (1 - t) * (1 - t) : t < 0.8 ? 1 : (1 - t) * 5,
+        al = P[k + 10] * f,
+        x = P[k],
+        y = P[k + 1],
+        z = P[k + 2],
+        w = V[3] * x + V[7] * y + V[11] * z + V[15];
+      if (soft) {
+        /* за спиной, у самых глаз и почти растаявшие не рисуем вовсе */
+        if (w < 0.36 || al < 0.002) continue;
+        const s = P[k + 6] * 1.2,
+          X = (V[0] * x + V[4] * y + V[8] * z + V[12]) / w,
+          Y = (V[1] * x + V[5] * y + V[9] * z + V[13]) / w,
+          rx = (s * kx) / w,
+          ry = (s * ky) / w;
+        if (X - rx > 1 || X + rx < -1 || Y - ry > 1 || Y + ry < -1) continue;
+        B[0] = min(B[0], X - rx);
+        B[1] = min(B[1], Y - ry);
+        B[2] = max(B[2], X + rx);
+        B[3] = max(B[3], Y + ry);
+      } else if (w < -1) continue;
+      const D = FX.D[soft ? 0 : 1],
+        o = N[soft ? 0 : 1]++ * 12;
+      D[o] = x;
+      D[o + 1] = y;
+      D[o + 2] = z;
       D[o + 3] = P[k + 6];
       D[o + 4] = P[k + 3] - FX.vel[0];
       D[o + 5] = P[k + 4] - FX.vel[1];
       D[o + 6] = P[k + 5] - FX.vel[2];
       D[o + 7] = P[k + 13];
-      D[o + 8] = P[k + 10] * f;
+      D[o + 8] = al;
       D[o + 9] = ty;
       D[o + 10] = P[k + 12];
       D[o + 11] = t;
-      n++;
     }
+    for (let i = 0; i < 4; i++) B[i] = clamp(B[i], -1, 1);
+    glares();
+    gl.bindBuffer(gl.ARRAY_BUFFER, FX.buf);
+    for (let i = 0; i < 2; i++) if (N[i]) gl.bufferSubData(gl.ARRAY_BUFFER, i * (FX.cap + 12) * 48, FX.D[i], 0, N[i] * 12);
+  }
+  function glares() {
+    const D = FX.D[1];
+    let n = AIR.n[1];
     /* ореолы фар, если камера смотрит им навстречу */
     if (CARS.view !== 1 && RD.lampOn > 0.05) {
       const glare = lerp(0.12, 1, sat(ENV.lamp * 1.6)),
@@ -15002,22 +15205,20 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         n++;
       }
     }
+    AIR.n[1] = n;
+  }
+  function drawFx() {
+    if (!FX.on) return;
+    if (HDR !== gl.RGBA8 || RAIN.on) drawAir();
     const w = RD.ow,
-      h = RD.oh,
-      r = vnorm(vcross(CAM.f, CAM.u)),
-      u = vcross(r, CAM.f);
+      h = RD.oh;
     bind(UNIT.uDp, RD.dT);
+    if (HDR === gl.RGBA8 && AIR.n[0]) drawPuffs();
     let p;
-    if (n) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, FX.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * 12);
-      p = use(progFinish(PROGS.fx), RD.VP, CAM.p);
-      u3(p, 'uCr', r);
-      u3(p, 'uCu', u);
-      u2(p, 'uPx', 1 / w, 1 / h);
-      u2(p, 'uNF', CAM.near, 700);
-      gl.bindVertexArray(FX.va);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    if (AIR.n[1]) {
+      camAxes(use(progFinish(PROGS.fx), RD.VP, CAM.p));
+      gl.bindVertexArray(FX.va[1]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, AIR.n[1]);
     }
     /* дождь прибивает пыль */
     if (RD.lampOn > 0.05 && ENV.wet < 0.97) {
@@ -22186,6 +22387,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       camUpdate(0.016, RD.w / RD.h);
       lightsUpdate(0.016, 0);
       dash();
+      /* клуб пыли перед глазами: программы дыма тоже собираются сейчас */
+      emit(FXT.DUST, ...vadd(CAM.p, vmul(CAM.f, 3)), 0, 0, 0, 0.5, 0, 1, 0.2);
       renderFrame(0.016);
       DM.on = DM.stale = 1;
       renderFrame(0.016);
@@ -22199,6 +22402,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       envStep(0, 1);
       await rest();
     }
+    FX.P.fill(0);
     toMenu();
     lastT = performance.now();
     requestAnimationFrame(frame);
