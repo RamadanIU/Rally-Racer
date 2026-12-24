@@ -6711,7 +6711,7 @@ void main(){float z=texture(uDp,v).r;vec4 f=uIVP*vec4(v*2.-1.,z*2.-1.,1.);vec3 E
   o.rgb+=mix(uSunC,dot(uSunC,vec3(.35,.5,.15))*vec3(1.16,1.,.72),.45)*ph*q*(uCs.w>0.?cloudSh(uEye+D*min(L,40.)):1.);}
 #endif
 }`;
-  const FS_TAA = `in vec2 v;uniform sampler2D uT0,uT1,uT2;uniform highp sampler2D uDp;uniform mat4 uRe,uReC;uniform vec2 uPx;uniform float uA;out vec4 o;
+  const FS_TAA = `in vec2 v;uniform sampler2D uT0,uT1,uT2;uniform highp sampler2D uDp;uniform mat4 uRe,uReC;uniform vec2 uPx;uniform float uA,uVn;out vec4 o;
 float lz(float d){return 1./max(1.-d,1e-6);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),S=textureSize(uT0,0)-1;vec4 c=texelFetch(uT0,p,0);
  /* ближайшая точка в кресте: чистые силуэты в движении */
@@ -6720,11 +6720,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),S=textureSize(uT0,0)-1;vec4 c=texelFe
  float car=texelFetch(uT0,clamp(p+b,ivec2(0),S),0).a;vec2 w=v+vec2(b)*uPx;vec4 q=(car>.5?uReC:uRe)*vec4(w*2.-1.,d*2.-1.,1.);vec2 h=q.xy/q.w*.5+.5-vec2(b)*uPx;
  /* объёмный свет половинного размера с учётом глубины */
  vec2 vs=vec2(textureSize(uT2,0)),vp=v*vs;
-#ifdef LOWQ
- const int VK=4;vp-=.5;
-#else
- const int VK=9;
-#endif
+ int VK=int(uVn);if(VK==4)vp-=.5;
  ivec2 vi=ivec2(floor(vp));vec2 vf=fract(vp)-.5;vec3 vol=vec3(0);float vw=0.;float zc=texelFetch(uDp,p,0).r;
  /* девять соседей: у каждого свой сдвиг шагов вдоль луча, вместе они дают ровный свет без ряби */
  float L0=1./max(1.-zc,1e-6);for(int i=0;i<VK;i++){ivec2 g=VK==4?ivec2(i&1,i>>1):ivec2(i%3,i/3)-1;vec4 s=texelFetch(uT2,clamp(vi+g,ivec2(0),ivec2(vs)-1),0);vec2 e=VK==4?1.-abs(vec2(g)-vf-.5):max(1.5-abs(vec2(g)-vf),0.);float k=e.x*e.y+.001;float near=L0*.085;k/=.05+abs(s.a-near)/(near+1.);vol+=s.rgb*k;vw+=k;}vol*=(1.-.72*smoothstep(.7,.79,c.a))/vw;
@@ -6919,7 +6915,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('dcard', VS_STD, FS_DEPTH, 'DMG');
     prog('cookie', VS_FULL, FS_COOKIE);
     prog('vol', VS_FULL, FS_VOL, sh + 'VSTEPS=' + QS[q].vol + ' SVN=' + QS[q].sun);
-    prog('taa', VS_FULL, FS_TAA, low);
+    prog('taa', VS_FULL, FS_TAA);
     prog('mb', VS_FULL, FS_MB, 'MBN=' + QS[q].mb);
     prog('down', VS_FULL, FS_DOWN);
     prog('up', VS_FULL, FS_UP);
@@ -7437,6 +7433,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     um(p, 'uReC', REC);
     u2(p, 'uPx', 1 / w, 1 / h);
     u1(p, 'uA', RD.first ? 1 : max(0.1, ENV.jolt));
+    u1(p, 'uVn', RD.q && RD.ray[0] > 0 ? 9 : 4);
     tri();
     RD.hist = cur;
     /* размытие в движении по глубине: мир смазан, машина резкая */
@@ -7573,12 +7570,12 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     [{ r: 30, near: 0, small: 0, every: 2 }],
     [
       { r: 11, near: 16, small: 14, every: 1 },
-      { r: 62, near: 0, small: 0, every: 4 },
+      { r: 62, n: 52, near: 0, small: 0, every: 4 },
     ],
     [
       { r: 10, near: 20, small: 18, every: 1 },
       { r: 34, near: 26, small: 0, every: 2 },
-      { r: 150, near: 0, small: 0, every: 9 },
+      { r: 150, n: 120, near: 0, small: 0, every: 9 },
     ],
   ];
   function initSun(q) {
@@ -7647,11 +7644,12 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         first = false;
       }
       S.at[i] = RD.id;
-      const o = [C.p[0] + f[0] * c.r * 0.62, 0, C.p[2] + f[2] * c.r * 0.62],
+      /* n — радиус, когда солнца нет: лунным теням прежней дальности хватает */
+      const r = RD.ray[0] > 0 ? c.r : (c.n ?? c.r),
+        o = [C.p[0] + f[0] * r * 0.62, 0, C.p[2] + f[2] * r * 0.62],
         m = S.VP[i],
-        zf = c.r * 1.6 + 20,
-        r = c.r,
-        t = (2 * r) / S.t.w;
+        zf = r * 1.6 + 20,
+        t = (S.k[i] = (2 * r) / S.t.w);
       o[1] = groundH(o[0], o[2], GN);
       /* сетка тени привязана к миру, иначе края дрожат вслед за камерой */
       const px = floor(vdot(o, x) / t) * t,
