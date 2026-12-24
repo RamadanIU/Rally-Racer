@@ -4540,12 +4540,15 @@ float sunMap(vec3 P,vec3 N){
   float s=texture(uSs,vec4(t.xy,float(c),t.z));
 #else
   float a=j*6.283,r=uSk.x*(c==0?2.2:1.5);vec2 u=vec2(cos(a),sin(a)),w=vec2(-u.y,u.x);
+  float s;
+  /* под луной (uSk.y = 0,7) хватает одной пробы со случайным сдвигом: соседние кадры её сгладят */
+  if(uSk.y<.9)s=texture(uSs,vec4(t.xy+u*r*(.35+.65*fract(j*7.31)),float(c),t.z));else{
 #ifdef PCSS
   /* полутень растёт с расстоянием до того, что бросает тень: край машины чёткий, верхушки ёлок мягкие */
   {float m=uSk.x/uSb[c],R=.17*m,b=0.,n=0.;for(int i=0;i<4;i++){vec2 o=(i<2?u:w)*(i%2==0?R:-R*.55);float z=textureLod(uSr,vec3(t.xy+o,float(c)),0.).r;if(z<t.z-.0004){b+=z;n+=1.;}}
    if(n>0.)r=clamp((t.z-b/n)*uSz[c]*.0085*m,uSk.x*1.1,.30*m);}
 #endif
-  vec4 s4;s4.x=texture(uSs,vec4(t.xy+u*r,float(c),t.z));s4.y=texture(uSs,vec4(t.xy-u*r*.62,float(c),t.z));s4.z=texture(uSs,vec4(t.xy+w*r*.84,float(c),t.z));s4.w=texture(uSs,vec4(t.xy-w*r*.34,float(c),t.z));float s=dot(s4,vec4(.25));
+  vec4 s4;s4.x=texture(uSs,vec4(t.xy+u*r,float(c),t.z));s4.y=texture(uSs,vec4(t.xy-u*r*.62,float(c),t.z));s4.z=texture(uSs,vec4(t.xy+w*r*.84,float(c),t.z));s4.w=texture(uSs,vec4(t.xy-w*r*.34,float(c),t.z));s=dot(s4,vec4(.25));}
 #endif
   return c==SUNSH-1?mix(s,gSf,smoothstep(.75,.96,e)):s;}
  return gSf;
@@ -7060,7 +7063,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.uniformMatrix4fv(p.u.uSM, false, SUNS.M, 0, SUNS.n * 16);
       u3(p, 'uSb', SUNS.k);
       u3(p, 'uSz', SUNS.z);
-      u2(p, 'uSk', 1 / SUNS.t.w, RD.sunSh ? 1 : 0);
+      u2(p, 'uSk', 1 / SUNS.t.w, RD.sunSh ? (ENV.day > 0.02 ? 1 : 0.7) : 0);
     }
     if (p.u.uPP) {
       gl.uniform4fv(p.u.uPP, RD.ptP);
