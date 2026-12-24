@@ -938,6 +938,7 @@ claude-share {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-self: stretch;
   gap: 4px 9px;
   font-size: 16px;
   font-weight: 500;
@@ -946,6 +947,10 @@ claude-share {
 #fcond i {
   display: flex;
   gap: 5px;
+}
+/* текст стоит рядом со значками и уходит под них, только если места совсем мало */
+#fcond span {
+  flex: 1 1 220px;
 }
 #fcond svg {
   width: 25px;
@@ -20485,7 +20490,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     TILT.cal.length = 0;
     setState('count');
     syncUi();
-    if (demo) flash('Показ трассы. Нажмите паузу, чтобы выйти', 4000);
+    if (demo) flash('Показ трассы. Нажмите паузу, чтобы выйти', 3500);
     else if (steerMode() === 'tilt') flash('Держите телефон ровно: это положение станет нулём руля', 3700);
     else if (G.slip) flash('Дорога мокрая: тормозите раньше', 3000);
   }
