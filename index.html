@@ -7097,14 +7097,14 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   RD.time = 0;
   /* отбор видимых ячеек и заполнение буферов экземпляров */
   const VIS = [];
-  function cull(VP, eye, view, near, small, out = VIS, light = false) {
-    const m = VP,
-      pl = [
-        [m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]],
-        [m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]],
-        [m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]],
-        [m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]],
-      ];
+  /* левый, правый, нижний и верхний края обзора: плоскости смотрят внутрь */
+  function planes(m) {
+    const pl = [
+      [m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]],
+      [m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]],
+      [m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]],
+      [m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]],
+    ];
     for (const p of pl) {
       const l = hypot(p[0], p[1], p[2]);
       p[0] /= l;
@@ -7112,6 +7112,11 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       p[2] /= l;
       p[3] /= l;
     }
+    return pl;
+  }
+  /* участки леса, которые видно; возвращает края обзора */
+  function cull(VP, eye, view, out = VIS) {
+    const pl = planes(VP);
     out.length = 0;
     const n = ceil(view / CS),
       ci = floor((eye[0] - GR.x0) / CS),
@@ -7137,6 +7142,15 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         }
       }
     out.sort((a, b) => a.d - b.d);
+    return pl;
+  }
+  /* дерево радиусом R и высотой H целиком за одним из краёв */
+  function outside(pl, x, y, z, R, H) {
+    for (const p of pl) {
+      const d = p[0] * x + p[1] * y + p[2] * z + p[3] + R;
+      if (d < 0 && d + p[1] * H < 0) return true;
+    }
+    return false;
   }
   /* Просветы при низком солнце: полосы вдоль лучей, где деревья почти не бросают тени. Через них свет доходит до дороги, а в воздухе видны столбы.
      Узор привязан к миру и к шести градусам азимута; соседние узоры плавно сменяют друг друга, поэтому тени не мигают, пока солнце идёт */
@@ -7171,7 +7185,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     /* редкие стволы в просвете тень всё-таки бросают */
     return t > 1 && t < 8 && r < 0.3 ? max(k, 0.95) : k;
   }
-  function fillInstances(cells, eye, near, small, view, lane) {
+  /* pl — края обзора, pl2 — края света фар: дерево вне обоих не рисуется. part из parts — какую долю деревьев взять */
+  function fillInstances(cells, eye, near, small, view, lane, pl, pl2, part = 0, parts = 1) {
     for (const t of TYPES) t.gpu.inst.n = 0;
     IMP.inst.n = 0;
     for (const k in PROPS) PROPS[k].inst.n = 0;
@@ -7183,12 +7198,20 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     for (const c of cells) {
       const a = c.tr;
       for (let k = 0; k < a.length; k += 8) {
+        if (parts > 1 && (k >> 3) % parts !== part) continue;
         const t = a[k + 6],
           T = TYPES[t],
           dx = a[k] - ex,
           dz = a[k + 2] - ez,
           d = sqrt(dx * dx + dz * dz);
+        if (!T.far && d >= small) continue;
         let sc = a[k + 3];
+        if (pl) {
+          /* полтора метра запаса на ветер */
+          const R = T.gpu.R * sc + 1.5,
+            H = T.gpu.H * sc;
+          if (outside(pl, a[k], a[k + 1], a[k + 2], R, H) && !(pl2 && !outside(pl2, a[k], a[k + 1], a[k + 2], R, H))) continue;
+        }
         if (lane && T.far) {
           const s = laneK(a[k], a[k + 2], t, a[k + 7] % 1);
           if (s < 0.1) continue;
@@ -7223,7 +7246,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
             D[o + 6] = d < nr ? 1 - (nr - d) / 5 : min(1, (view - d) / fw);
             D[o + 7] = a[k + 7];
           }
-        } else if (d < small) {
+        } else {
           const g = T.gpu.inst;
           if (g.n < g.cap) {
             const o = g.n++ * 8,
@@ -7234,8 +7257,9 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
           }
         }
       }
-      for (const e of c.pr) {
-        const P = PROPS[e.k],
+      for (let k = part; k < c.pr.length; k += parts) {
+        const e = c.pr[k],
+          P = PROPS[e.k],
           g = P.inst;
         if (g.n >= g.cap || (e.s < 0.3 && c.d > 70)) continue;
         const o = g.n++ * 8,
@@ -7376,11 +7400,11 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     gl.depthMask(true);
     sunPass(Q, C);
     if (CARS.view === 1 && Q.mir && RD.frame % Q.mir === 0) mirrorPass(Q);
-    cull(RD.VP, C.p, Q.view);
-    fillInstances(VIS, C.p, Q.near, Q.small, Q.view);
-    for (const f of HOOK.pre) f(dt);
     /* тени от фар; днём их луч не виден — и тень от него не нужна */
     RD.shOn = Q.sh > 0 && RD.lampOn * ENV.lamp > 0.02;
+    const edge = cull(RD.VP, C.p, Q.view);
+    fillInstances(VIS, C.p, Q.near, Q.small, Q.view, false, edge, RD.shOn && planes(RD.LM));
+    for (const f of HOOK.pre) f(dt);
     if (RD.shOn) {
       bind(UNIT.uSh, null);
       target(RD.shF);
@@ -7568,14 +7592,19 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   /* ── Тени солнца и луны: каскады вокруг камеры. Ближний обновляется каждый кадр, дальние — по очереди:
      деревья стоят, а солнце идёт медленно. r — полуразмер области, м; near — докуда деревья рисуются сеткой, дальше снимком ── */
   const SUNS = { n: 0, t: null, f: [], VP: [], M: new Float32Array(48), k: new Float32Array(3), z: new Float32Array(3), at: [], cap: 1, far: 0 };
+  /* Лес в ближней карте: он стоит на месте, поэтому его тень хранится отдельно, в двух копиях, i — готовая. Вторая тем временем
+     рисуется долями по кадру: parts кадров из every. Машина каждый кадр ложится поверх готовой копии. o — середина карты,
+     d — её солнце, z — глубина, v — ход камеры за кадр, k — кадр внутри круга, ok — готовой копии можно верить,
+     bad — видеокарта не умеет копировать глубину: лес рисуется прямо в карту каждый кадр */
+  const SNEAR = { t: [], f: [], VP: [M4.id(), M4.id()], o: [], d: [], z: [0, 0], p: [0, 0, 0], v: [0, 0], i: 0, k: 0, ok: false, bad: null };
   const SCAS = [
-    [{ r: 30, near: 0, small: 0, every: 2 }],
+    [{ r: 30, near: 0, small: 0, every: 4, parts: 1 }],
     [
-      { r: 11, near: 16, small: 14, every: 1 },
+      { r: 11, near: 16, small: 14, every: 4, parts: 2 },
       { r: 62, n: 52, near: 0, small: 0, every: 4 },
     ],
     [
-      { r: 10, near: 20, small: 18, every: 1 },
+      { r: 10, near: 20, small: 18, every: 4, parts: 2 },
       { r: 34, near: 26, small: 0, every: 2 },
       { r: 150, n: 120, near: 0, small: 0, every: 9 },
     ],
@@ -7617,78 +7646,135 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       S.at.push(-1e9);
       S.k[i] = (C[i].r * 2) / s;
     }
+    for (let i = 0; i < 2; i++) {
+      SNEAR.t[i] = tex2(s, s, gl.DEPTH_COMPONENT24, { near: 1, clamp: 1 });
+      SNEAR.f[i] = fbo([], SNEAR.t[i]);
+      gl.readBuffer(gl.NONE);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
   }
   const SVIS = [];
   function sunPass(Q, C) {
     const S = SUNS,
+      N = SNEAR,
       D = RD.sunD,
       L = RD.sunC;
     RD.sunSh = S.n > 0 && Q.ss > 0 && max(L[0], L[1], L[2]) > 0.012;
-    if (!RD.sunSh) return;
+    if (!RD.sunSh) {
+      N.ok = false;
+      return;
+    }
     const x = vnorm(vcross([0, 1, 0], D)),
       y = vcross(D, x),
       f = vnorm([C.f[0], 0, C.f[2]]),
       /* выше 26 м над дорогой деревьев нет: дальше к солнцу искать нечего */
       zn = min(280, 30 / max(D[1], 0.05)),
       /* лунные тени едва видны: их можно обновлять вдвое реже */
-      dim = L[1] < 0.1 ? 2 : 1;
-    let first = true;
-    for (let i = 0; i < S.n; i++) {
-      const c = SCAS[RD.q][i],
-        turn = S.D && vdot(S.D, D) < 0.99999;
-      if (S.at[i] >= 0 && RD.id - S.at[i] < c.every * dim && !RD.first && !(turn && RD.id - S.at[i] > 2)) continue;
-      if (first) {
-        laneSet();
-        bind(UNIT.uSs, null, gl.TEXTURE_2D_ARRAY);
-        bind(UNIT.uSr, null, gl.TEXTURE_2D_ARRAY);
-        gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(1.4, 2);
-        first = false;
+      dim = L[1] < 0.1 ? 2 : 1,
+      turn = S.D && vdot(S.D, D) < 0.99999,
+      /* середина карты — впереди камеры; n — на сколько кадров вперёд, но не дальше трети карты */
+      mid = (r, n = 0) => {
+        const k = min(n, (r * 0.35) / (hypot(...N.v) + 1e-6)),
+          o = [C.p[0] + f[0] * r * 0.62 + k * N.v[0], 0, C.p[2] + f[2] * r * 0.62 + k * N.v[1]];
+        o[1] = groundH(o[0], o[2], GN);
+        return o;
+      },
+      /* матрица карты радиусом r; сетка тени привязана к миру, иначе края дрожат вслед за камерой */
+      fit = (m, r, o) => {
+        const t = (2 * r) / S.t.w,
+          zf = r * 1.6 + 20,
+          a = 2 / (zn + zf);
+        m.set([x[0] / r, y[0] / r, -a * D[0], 0, x[1] / r, y[1] / r, -a * D[1], 0, x[2] / r, y[2] / r, -a * D[2], 0]);
+        m[12] = (-floor(vdot(o, x) / t) * t) / r;
+        m[13] = (-floor(vdot(o, y) / t) * t) / r;
+        m[14] = a * vdot(o, D) + (zn - zf) / (zn + zf);
+        m[15] = 1;
+        return zn + zf;
+      },
+      forest = (m, r, o, i, part, parts) => {
+        const c = SCAS[RD.q][i],
+          view = r * 1.5 + zn,
+          pl = cull(m, o, view, SVIS);
+        fillInstances(SVIS, o, c.near, c.small, view + 40, ENV.gap > 0, pl, null, part, parts);
+        if (c.near) {
+          use(progFinish(PROGS.dveg), m, o);
+          drawVeg();
+        }
+        bind(UNIT.uT0, IMP.a);
+        drawImp(use(progFinish(PROGS.dimp), m, o), vadd(o, vmul(D, 1e4)));
+        if (i < 2) {
+          use(progFinish(PROGS.dstdi), m, o);
+          for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
+        }
+      };
+    laneSet();
+    bind(UNIT.uSs, null, gl.TEXTURE_2D_ARRAY);
+    bind(UNIT.uSr, null, gl.TEXTURE_2D_ARRAY);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.4, 2);
+    /* ближняя карта: доля леса в запасную копию, а при скачке камеры или солнца — весь сразу */
+    const c = SCAS[RD.q][0],
+      every = c.every * dim,
+      now = N.ok && !RD.first ? mid(c.r) : null,
+      all = N.bad || !now || hypot(now[0] - N.o[N.i][0], now[2] - N.o[N.i][2]) > c.r * 0.5 || vdot(N.d[N.i], D) < 0.9999,
+      step = all || N.k < c.parts;
+    /* больше четырёх метров за кадр — камеру переставили, а не разогнали */
+    N.v = [C.p[0] - N.p[0], C.p[2] - N.p[2]];
+    if (hypot(...N.v) > 4) N.v = [0, 0];
+    if (step) {
+      const j = N.i ^ 1;
+      if (all || !N.k) {
+        N.o[j] = mid(c.r, all ? every / 2 : c.parts - 1 + every / 2);
+        N.d[j] = [...D];
+        N.z[j] = fit(N.VP[j], c.r, N.o[j]);
       }
+      target(N.bad ? S.f[0] : N.f[j]);
+      if (all || !N.k) gl.clear(gl.DEPTH_BUFFER_BIT);
+      forest(N.VP[j], c.r, N.o[j], 0, all ? 0 : N.k, all ? 1 : c.parts);
+      if (all || N.k === c.parts - 1) N.i = j;
+    }
+    N.k = (all ? c.parts : N.k + 1) % every;
+    N.p = [...C.p];
+    N.ok = true;
+    {
+      const s = S.t.w,
+        m = S.VP[0];
+      m.set(N.VP[N.i]);
+      S.M.set(m, 0);
+      S.z[0] = N.z[N.i];
+      if (!N.bad) {
+        if (N.bad === null) gl.getError();
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, N.f[N.i]);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.f[0]);
+        gl.blitFramebuffer(0, 0, s, s, 0, 0, s, s, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        if (N.bad === null) N.bad = gl.getError() !== 0;
+      }
+      target(S.f[0]);
+      for (const g of HOOK.shadow) g(m, N.o[N.i]);
+    }
+    /* дальние карты — в кадры, свободные от ближней */
+    let busy = step;
+    for (let i = 1; i < S.n; i++) {
+      const c = SCAS[RD.q][i],
+        age = RD.id - S.at[i],
+        wait = c.every * dim;
+      if (!RD.first && S.at[i] >= 0 && !(turn && age > 2) && age < (busy ? wait + 3 : wait)) continue;
+      busy = true;
       S.at[i] = RD.id;
       /* n — радиус, когда солнца нет: лунным теням прежней дальности хватает */
       const r = RD.ray[0] > 0 ? c.r : (c.n ?? c.r),
-        o = [C.p[0] + f[0] * r * 0.62, 0, C.p[2] + f[2] * r * 0.62],
-        m = S.VP[i],
-        zf = r * 1.6 + 20,
-        t = (S.k[i] = (2 * r) / S.t.w);
-      o[1] = groundH(o[0], o[2], GN);
-      /* сетка тени привязана к миру, иначе края дрожат вслед за камерой */
-      const px = floor(vdot(o, x) / t) * t,
-        py = floor(vdot(o, y) / t) * t,
-        pz = vdot(o, D),
-        a = 2 / (zn + zf);
-      m.set([x[0] / r, y[0] / r, -a * D[0], 0, x[1] / r, y[1] / r, -a * D[1], 0, x[2] / r, y[2] / r, -a * D[2], 0]);
-      m[12] = -px / r;
-      m[13] = -py / r;
-      m[14] = a * pz + (zn - zf) / (zn + zf);
-      m[15] = 1;
+        o = mid(r),
+        m = S.VP[i];
+      S.k[i] = (2 * r) / S.t.w;
+      S.z[i] = fit(m, r, o);
       S.M.set(m, i * 16);
-      S.z[i] = zn + zf;
-      const view = r * 1.5 + zn;
-      cull(m, o, view, 0, 0, SVIS);
-      fillInstances(SVIS, o, c.near, c.small, view + 40, ENV.gap > 0);
       target(S.f[i]);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      let p;
-      if (c.near) {
-        use(progFinish(PROGS.dveg), m, o);
-        drawVeg();
-      }
-      bind(UNIT.uT0, IMP.a);
-      p = use(progFinish(PROGS.dimp), m, o);
-      drawImp(p, vadd(o, vmul(D, 1e4)));
-      if (i < 2) {
-        use(progFinish(PROGS.dstdi), m, o);
-        for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
-      }
-      if (i === 0) for (const g of HOOK.shadow) g(m, o);
+      forest(m, r, o, i, 0, 1);
     }
-    if (!first) {
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      bind(UNIT.uSs, S.t, gl.TEXTURE_2D_ARRAY);
-      bind(UNIT.uSr, S.t, gl.TEXTURE_2D_ARRAY);
-    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    bind(UNIT.uSs, S.t, gl.TEXTURE_2D_ARRAY);
+    bind(UNIT.uSr, S.t, gl.TEXTURE_2D_ARRAY);
     S.D = [...D];
   }
   /* машина в тени солнца: кузов и колёса только по глубине. Битая берёт сдвиг вершин из той же текстуры, что и цвет */
@@ -7804,8 +7890,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     M4.inv(MIV, MVP);
     RD.IVPm = MIV;
     RD.shOn = false;
-    cull(MVP, e, 110, 0, 0, MVIS);
-    fillInstances(MVIS, e, 6, 0, 110);
+    fillInstances(MVIS, e, 6, 0, 110, false, cull(MVP, e, 110, MVIS));
     scene(RD.mirF, MVP, e, MVIS, { ...Q, view: 110 }, false);
   }
 
@@ -21867,6 +21952,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     LTN,
     strike,
     SUNS,
+    SNEAR,
     LANE,
     GRADE,
     SKYR,
