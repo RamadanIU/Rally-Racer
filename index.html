@@ -4763,7 +4763,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
     gl.generateMipmap(gl.TEXTURE_3D);
     bind(15, null, gl.TEXTURE_3D);
     const w = [768, 1536, 2048][q];
-    CLD.n = [32, 32, 40][q];
+    CLD.n = [40, 48, 48][q];
     CLD.raw = tex2(w, w >> 2, gl.RGBA8, { clamp: 1, clampS: gl.REPEAT });
     CLD.rf = fbo([CLD.raw]);
     for (let i = 0; i < 3; i++) {
@@ -7806,14 +7806,15 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         }
       return;
     }
+    const G = CARG.shade;
     p = use(progFinish(PROGS.dstd), VP, eye);
     um(p, 'uM', RD.carM);
-    gl.bindVertexArray(CARG.vao);
-    carPart(L.solid);
+    gl.bindVertexArray(G.vao);
+    shadePart(G.solid);
     wheelMats();
     for (let i = 0; i < 4; i++) {
       um(p, 'uM', WM[i]);
-      carPart(L.wheel);
+      shadePart(G.wheel);
     }
   }
   /* сцена: используется и для основного кадра, и для зеркала */
@@ -8220,6 +8221,58 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     }
     return { sdf, skin };
   }
+  /* Машина для карты тени: вершины одной клетки сливаются в среднюю, схлопнувшиеся и повторные треугольники уходят, и вместо
+     170 тысяч их остаётся около тридцати. Сетка утоплена на сантиметр внутрь, чтобы кузов не пачкал тенью сам себя.
+     sets: имя, клетка в метрах и куски списка I — начало и длина */
+  function carShade(f, u32, I, sets) {
+    const P = [],
+      N = [],
+      id = [],
+      r = {};
+    for (const [name, h, ...cut] of sets) {
+      const cell = new Map(),
+        seen = new Set(),
+        s = id.length,
+        at = v => {
+          const p = [f[v * 8], f[v * 8 + 1], f[v * 8 + 2]],
+            w = u32[v * 8 + 3],
+            k = p.reduce((a, x) => a * 1024 + floor(x / h + 0.5) + 512, 0);
+          let c = cell.get(k);
+          if (c === undefined) {
+            cell.set(k, (c = P.length / 4));
+            P.push(0, 0, 0, 0);
+            N.push(0, 0, 0);
+          }
+          for (let e = 0; e < 3; e++) {
+            P[c * 4 + e] += p[e];
+            N[c * 3 + e] += (w << (22 - 10 * e)) >> 22;
+          }
+          P[c * 4 + 3]++;
+          return c;
+        };
+      for (const [a, n] of cut)
+        for (let i = a; i < a + n; i += 3) {
+          const x = at(I[i]),
+            y = at(I[i + 1]),
+            z = at(I[i + 2]);
+          if (x === y || y === z || x === z) continue;
+          const lo = min(x, y, z),
+            hi = max(x, y, z),
+            k = (lo * 65536 + x + y + z - lo - hi) * 65536 + hi;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          id.push(x, y, z);
+        }
+      r[name] = [s, id.length - s];
+    }
+    const B = new Float32Array((P.length / 4) * 3);
+    for (let c = 0; c < P.length / 4; c++) {
+      const n = vnorm([N[c * 3], N[c * 3 + 1], N[c * 3 + 2] + 1e-6]);
+      for (let e = 0; e < 3; e++) B[c * 3 + e] = P[c * 4 + e] / P[c * 4 + 3] - n[e] * 0.01;
+    }
+    r.vao = vao([{ buf: vbo(B), stride: 12, at: [[0, 3, gl.FLOAT, 0, 0]] }], vbo(new Uint16Array(id), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER));
+    return r;
+  }
   /* Две модели на одних вершинах: полная и облегчённая отличаются только индексами, поэтому переключаются в любом кадре */
   async function carMesh(q) {
     const J = JSON.parse(document.getElementById('carParts').textContent),
@@ -8325,7 +8378,14 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       r.red = J.parts.flatMap((p, i) => (p[5] === 5 && F[i + 1] > F[i] ? [[F[i], F[i + 1] - F[i]]] : []));
       return r;
     });
+    const L = CARG.lod[1];
+    CARG.shade = carShade(f, u32, I, [
+      ['solid', 0.036, L.hood, L.body, L.cabin],
+      ['wheel', 0.036, L.wheel],
+    ]);
   }
+  /* кусок грубой сетки для тени */
+  const shadePart = r => gl.drawElements(gl.TRIANGLES, r[1], gl.UNSIGNED_SHORT, r[0] * 2);
   /* облегчённая модель — для низкого качества и когда кадр не успевает и разрешение уже заметно снижено: на такой чёткости разницы между моделями не видно, зато дольше остаются тени и трава */
   const carLod = () => CARG.lod[RD.q > 0 && PERF.lv === 0 && RD.dyn > 0.7 ? 0 : 1];
   async function buildCar(q) {
