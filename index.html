@@ -4320,14 +4320,14 @@ void main(){vec2 x=v;vec3 c;float h=0.;
         lerp(V[18 + c], hz * [0.88, 1, 1.18][c], 0.9 * cover) * lerp(0.16, 0.66, dusk) * tw +
         f * [0.055, 0.07, 0.1][c];
     /* mist — прибавка от дождя и тумана: она закрывает и небо */
-    E.mist = 0.0085 * damp * lerp(0.6, 1, dn) + 0.013 * E.fg ** 2.2;
+    E.mist = 0.0085 * damp * lerp(0.6, 1, dn) + 0.0075 * E.fg ** 2.2;
     RD.fogD =
       lerp(0.0115, lerp(lerp(0.001, 0.0013, smooth(13, 11, E.h)), 0.0006, smooth(6, 26, el) * (1 - cover)), dn) * (1 + 0.6 * E.cl * dn) + E.mist;
     /* доля неба в дымке, густота слоя у земли (на рассвете стелется туман, вечером его меньше), 1/высота слоя, резкость конца видимости */
     RD.fg[0] = lerp(0.1, 0.92, dn) * (1 - 0.3 * E.fg) * (1 - 0.25 * tw) * (1 - 0.6 * dusk);
     const dawn = E.h < 12 ? 1 : 0;
     RD.fg[1] =
-      lerp(0.0028, 0.0075, dawn) * smooth(10, 1, abs(el - 2)) * (1 - E.wd) * lerp(1, lerp(0.8, lerp(1.2, 4, dawn), RD.open), dn) + 0.02 * E.fg ** 2;
+      lerp(0.0028, 0.0075, dawn) * smooth(10, 1, abs(el - 2)) * (1 - E.wd) * lerp(1, lerp(0.8, lerp(1.2, 4, dawn), RD.open), dn) + 0.014 * E.fg ** 2;
     RD.fg[2] = lerp(0.32, 0.55, dawn * dn * RD.open * smooth(12, 5, el));
     RD.fg[3] = lerp(1, 0.35, dn);
     /* где кончается видимость, 1/м: рядом воздух чист, дальше лес быстро уходит в дымку. В дождь днём это светлая пелена вдали, а не муть у капота */
@@ -7460,7 +7460,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     p = use(progFinish(PROGS.vol));
     bind(UNIT.uDp, RD.dT);
     um(p, 'uIVP', RD.IVP);
-    u2(p, 'uVK', RD.volK ?? (VIEW.mode === 2 ? 0.0016 : 0.0045), 0);
+    /* в тумане фары светят молочным заревом */
+    u2(p, 'uVK', RD.volK ?? (VIEW.mode === 2 ? 0.0016 : 0.0045) * (1 + 2.4 * ENV.fg), 0);
     u4(p, 'uRy', RD.ray[0], RD.ray[1], RD.fg[2], SUNS.far);
     tri();
     /* временное сглаживание */
