@@ -371,7 +371,17 @@ claude-share {
   filter: drop-shadow(0 1px 4px #000);
 }
 
-/* приборы поверх гонки */
+/* приборы поверх гонки: то, что меняется на ходу, лежит в своих слоях и не заставляет перерисовывать соседей */
+#prog i,
+#tilt i,
+#knob,
+.fill {
+  will-change: transform;
+}
+#time,
+#gauge {
+  contain: layout;
+}
 #ui[data-state='race'] #hud,
 #ui[data-state='count'] #hud {
   display: block;
@@ -436,6 +446,10 @@ claude-share {
 }
 #pen {
   color: #ffb3a8;
+}
+#fps {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 /* карточка стенограммы */
 #note {
@@ -1578,7 +1592,7 @@ input[type='range'] {
 
   <div id="hud">
     <div id="prog"><i></i></div>
-    <div id="clock"><b id="time">0:00.0</b><span id="hcond"><svg viewBox="0 0 24 24" aria-hidden="true"><use id="hwx"/></svg><span id="hclk"></span></span><span id="delta"></span><span id="pen"></span></div>
+    <div id="clock"><b id="time">0:00.0</b><span id="hcond"><svg viewBox="0 0 24 24" aria-hidden="true"><use id="hwx"/></svg><span id="hclk"></span></span><span id="delta"></span><span id="pen"></span><span id="fps"></span></div>
     <div id="note"><svg id="nicon" viewBox="0 0 64 64"></svg><div><b id="nnum"></b><span id="ntext"></span></div><div class="nx"><svg id="nicon2" viewBox="0 0 64 64"></svg><b id="nnum2"></b></div></div>
     <div id="tools"><button id="bview" aria-label="Сменить вид"><svg><use href="#i-cam"/></svg></button><button id="bpause" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button></div>
     <div id="help"><button id="breset"><svg><use href="#i-back"/></svg><span>На трассу, +5 с</span></button><button id="bfix"><svg><use href="#i-fix"/></svg><span>Ремонт</span></button></div>
@@ -1619,6 +1633,8 @@ input[type='range'] {
     <fieldset data-set="assist"><legend>Помощь в управлении</legend><button data-v="2">Полная</button><button data-v="1">Лёгкая</button><button data-v="0">Без помощи</button></fieldset>
     <fieldset data-set="dmg"><legend>Повреждения</legend><button data-v="2">Полные</button><button data-v="1">Только кузов</button><button data-v="0">Выключены</button></fieldset>
     <fieldset data-set="q"><legend>Графика</legend><button data-v="-1">Авто</button><button data-v="0">Низкая</button><button data-v="1">Средняя</button><button data-v="2">Высокая</button></fieldset>
+    <fieldset data-set="mb"><legend>Размытие в движении</legend><button data-v="0">Нет</button><button data-v="1">Слабое</button><button data-v="2">Сильное</button></fieldset>
+    <fieldset data-set="fps"><legend>Счётчик кадров</legend><button data-v="0">Скрыт</button><button data-v="1">На экране</button></fieldset>
     <label>Громкость <input id="o-vol" type="range" min="0" max="1" step=".05" data-num="vol"></label>
     <fieldset data-set="voice"><legend>Голос штурмана</legend><button data-v="1">Включён</button><button data-v="0">Выключен</button></fieldset>
     <button class="plate" data-act="close"><span>Готово</span></button>
@@ -2458,21 +2474,26 @@ precision highp float;precision highp int;precision highp sampler2DShadow;precis
     p.ok = true;
     return p;
   }
+  /* Программа помнит свои настройки между кадрами, а каждый вызов WebGL на телефоне стоит заметного времени процессора:
+     шлём только то, что изменилось с прошлого раза */
   const u1 = (p, n, x) => {
       const l = p.u[n];
-      if (l) gl.uniform1f(l, x);
+      if (l && l.x !== x) gl.uniform1f(l, (l.x = x));
     },
     u2 = (p, n, x, y) => {
       const l = p.u[n];
-      if (l) gl.uniform2f(l, x, y);
+      if (l && (l.x !== x || l.y !== y)) gl.uniform2f(l, (l.x = x), (l.y = y));
     };
-  const u3 = (p, n, v) => {
+  const u4 = (p, n, x, y, z, w) => {
       const l = p.u[n];
-      if (l) gl.uniform3f(l, v[0], v[1], v[2]);
+      if (l && (l.x !== x || l.y !== y || l.z !== z || l.w !== w)) gl.uniform4f(l, (l.x = x), (l.y = y), (l.z = z), (l.w = w));
     },
-    u4 = (p, n, x, y, z, w) => {
-      const l = p.u[n];
-      if (l) gl.uniform4f(l, x, y, z, w);
+    u3 = (p, n, v) => {
+      const l = p.u[n],
+        x = v[0],
+        y = v[1],
+        z = v[2];
+      if (l && (l.x !== x || l.y !== y || l.z !== z)) gl.uniform3f(l, (l.x = x), (l.y = y), (l.z = z));
     };
   const um = (p, n, m) => {
     const l = p.u[n];
@@ -2563,6 +2584,13 @@ precision highp float;precision highp int;precision highp sampler2DShadow;precis
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.viewport(0, 0, w, h);
   };
+  /* Цель, которую проход закрасит целиком. Мобильная видеокарта рисует плитками и перед проходом поднимает в них из памяти прошлое содержимое:
+     здесь оно не нужно, и об этом надо сказать прямо. done — глубина после прохода больше не понадобится, записывать её незачем */
+  const over = f => {
+      target(f);
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+    },
+    done = () => gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
   const VAO0 = gl.createVertexArray();
   /* Полноэкранный треугольник */
   const VS_FULL = `out vec2 v;void main(){v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.-1.,0.,1.);}`;
@@ -2594,7 +2622,9 @@ precision highp float;precision highp int;precision highp sampler2DShadow;precis
     gl.bufferData(T, data, usage);
     return b;
   };
-  const HDR = X.cbf || X.cbh ? gl.RGBA16F : gl.RGBA8;
+  const HDR = X.cbf || X.cbh ? gl.RGBA16F : gl.RGBA8,
+    /* сияние вокруг ярких мест размыто, ему хватает вдвое более лёгкого формата */
+    GLOW = X.cbf ? gl.R11F_G11F_B10F : HDR;
 
   /* Выбор качества: 0 — низкое, 1 — среднее, 2 — высокое */
   const MOBILE =
@@ -2781,8 +2811,8 @@ A=vec4(clamp(b,0.,1.),clamp(r,0.,1.),0.,h);}`;
     }
     bind(15, SYN.detail, gl.TEXTURE_2D_ARRAY);
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    SYN.ga = texArr(S, S, GROUND_LAYERS, gl.SRGB8_ALPHA8, { mip: 1, an: q > 0 ? 8 : 4 });
-    SYN.gn = texArr(S, S, GROUND_LAYERS, gl.RGBA8, { mip: 1, an: q > 0 ? 8 : 4 });
+    SYN.ga = texArr(S, S, GROUND_LAYERS, gl.SRGB8_ALPHA8, { mip: 1, an: q > 1 ? 8 : 4 });
+    SYN.gn = texArr(S, S, GROUND_LAYERS, gl.RGBA8, { mip: 1, an: q > 1 ? 4 : 2 });
     const a = tex2(S, S, TF),
       b = tex2(S, S, TF),
       t = fbo([a, b]),
@@ -4499,7 +4529,8 @@ void main(){vec2 x=v;vec3 c;float h=0.;
    8. ШЕЙДЕРЫ МИРА. Общий свет: фары с маской и тенью, стоп-сигналы, сумерки
    ═══════════════════════════════════════════════════════════════════════════ */
   const GL_LIGHT = `
-uniform vec3 uEye;uniform float uT,uFr;
+/* uMb — на сколько уровней чётче брать текстуры: мир считается мельче, чем видна картинка */
+uniform vec3 uEye;uniform float uT,uFr,uMb;
 uniform mat4 uLM;uniform vec3 uLP,uLD,uLC;uniform vec2 uShS;
 uniform highp sampler2DShadow uSh;uniform sampler2D uCk,uNz,uSky;
 /* uSkyA, uGndA — рассеянный свет сверху и снизу; uAm — он же по направлениям (постоянная часть и три оси);
@@ -4709,7 +4740,7 @@ vec3 skyc(vec3 d,out float tr){d=normalize(vec3(d.x,max(d.y,0.),d.z));vec3 c=atm
     `void main(){vec3 d=uSt*aP.xyz,p;c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;if(d.y<rim(atan(d.x,-d.z)*.159155,0.)-.02||distance(d,uMoonA)<.0137)return;
  float k=1.-cmap(d,p).a,t=uQ.z*(2.+3.*fract(aN.w*7.3)),b=aP.w*uQ.x*k*k*exp(-uQ.w/max(d.y,.03)-.05/(d.y+.02))*(1.+(sin(t+aN.w*40.)*.6+sin(t*2.7+aN.w*90.)*.4)*(.10+.32*exp(-d.y*4.)));
  if(b<.004)return;c=aN.rgb*b;gl_PointSize=uQ.y*(1.8+1.7*smoothstep(.12,1.,aP.w));gl_Position=uVP*vec4(uEye+d*500.,1.);}`;
-  const FS_STAR = `in vec3 c;uniform highp sampler2D uDp;out vec4 o;void main(){if(texelFetch(uDp,ivec2(gl_FragCoord.xy),0).r<1.)discard;vec2 q=gl_PointCoord*2.-1.;o=vec4(c*exp(-dot(q,q)*4.2)*1.5,0.);}`;
+  const FS_STAR = `in vec3 c;uniform highp sampler2D uDp;uniform vec2 uPx;out vec4 o;void main(){if(textureLod(uDp,gl_FragCoord.xy*uPx,0.).r<1.)discard;vec2 q=gl_PointCoord*2.-1.;o=vec4(c*exp(-dot(q,q)*4.2)*1.5,0.);}`;
   /* ── Разряд молнии: каждый отрезок ломаной — полоска с жилой и ореолом. uBx — вправо от взгляда на удар, uBz — на удар; uQ: даль, м, метров на точку, сила, доля веток */
   const VS_BOLT = `in vec4 aI,aJ;uniform mat4 uVP;uniform vec3 uEye,uBx,uBz;uniform vec4 uQ;out vec2 q;flat out vec4 k;out float az;
 void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,e=b-a;float l=length(e),w=uQ.y*46.*(.45+.55*aJ.x);e/=max(l,.001);
@@ -4718,7 +4749,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
   const FS_BOLT =
     `in vec2 q;flat in vec4 k;uniform sampler2D uNz;uniform highp sampler2D uDp;uniform vec4 uQ,uFh;uniform mat4 uIVP;uniform vec3 uEye;uniform vec2 uPx;out vec4 o;` +
     GL_RIM +
-    `void main(){ivec2 x=ivec2(gl_FragCoord.xy);float z=(step(1.,texelFetch(uDp,x,0).r)+step(1.,texelFetch(uDp,x+ivec2(1,0),0).r)+step(1.,texelFetch(uDp,x+ivec2(0,1),0).r)+step(1.,texelFetch(uDp,x+ivec2(1,1),0).r))*.25;if(z<.1)discard;
+    `
+#define FAR(a,b) step(1.,textureLod(uDp,(gl_FragCoord.xy+vec2(a,b))*uPx,0.).r)
+void main(){float z=(FAR(0,0)+FAR(1,0)+FAR(0,1)+FAR(1,1))*.25;if(z<.1)discard;
  vec4 f=uIVP*vec4(gl_FragCoord.xy*uPx*2.-1.,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye);float r=rim(atan(d.x,-d.z)*.159155,2.)-.02;
  float s=length(vec2(max(abs(q.x)-k.x,0.),q.y)),h=max(1.-s/k.y,0.);
  vec3 c=vec3(.93,.95,1.)*smoothstep(k.z*1.5,k.z*.35,s)*9.+vec3(.40,.50,1.)*(h*h*h*.55+pow(h,12.)*1.1);
@@ -4774,7 +4807,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
     gl.generateMipmap(gl.TEXTURE_3D);
     bind(15, null, gl.TEXTURE_3D);
     const w = [768, 1536, 2048][q];
-    CLD.n = [40, 48, 48][q];
+    /* полная съёмка неба — за две с лишним секунды: между двумя готовыми картами кадр переходит плавно */
+    CLD.n = CLD.n0 = [120, 144, 64][q];
     CLD.raw = tex2(w, w >> 2, gl.RGBA8, { clamp: 1, clampS: gl.REPEAT });
     CLD.rf = fbo([CLD.raw]);
     for (let i = 0; i < 3; i++) {
@@ -4922,6 +4956,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
     C.dk = dk;
     if (jump) C.s = 0;
     if (!C.s) {
+      /* когда время бежит или кадров вдвое меньше, полосы шире: небо не должно отставать от солнца */
+      C.n = Math.round(C.n0 * (PERF.T > 20 || E.rate > 0.03 ? 0.6 : 1));
       const a = smooth(0.12, 0.6, cl),
         b = smooth(0.62, 0.98, cl),
         st = smooth(0.5, 0.86, dk),
@@ -5006,11 +5042,11 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
   function skyPass() {
     const S = SKYR;
     cloudPass();
-    /* отражениям и дымке хватает нового снимка раз в три кадра; вспышке нужен каждый */
+    /* отражениям и дымке хватает нового снимка раз в пять кадров; вспышке нужен каждый */
     if (S.n > 0 && ENV.flash < 0.01 && LTN.z < 0.01 && !RD.first && !CLD.one) return void S.n--;
-    S.n = 2;
+    S.n = 4;
     bind(UNIT.uSky, null);
-    target(S.f);
+    over(S.f);
     const p = progFinish(PROGS.pano);
     gl.useProgram(p.h);
     skyUni(p);
@@ -5022,7 +5058,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
   function skyFx() {
     const E = ENV,
       L = LTN,
-      px = tan(CAM.fov / 2) / (RD.h / 2),
+      px = tan(CAM.fov / 2) / (RD.oh / 2),
       k = E.night * (1 - smooth(0.7, 1, E.cl));
     if (k > 0.02) {
       const p = progFinish(PROGS.star);
@@ -5031,7 +5067,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
       um(p, 'uVP', RD.VP);
       u3(p, 'uEye', RD.eye);
       skyUni(p);
-      u4(p, 'uQ', 1.5 * k * (1 - 0.25 * sat(E.moon[1] * 2)), max(RD.h / 720, 0.8) * 1.35, RD.time, skyMist());
+      u4(p, 'uQ', 1.5 * k * (1 - 0.25 * sat(E.moon[1] * 2)), max(RD.oh / 720, 0.8) * 1.35, RD.time, skyMist());
+      u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
       gl.bindVertexArray(STARS.v);
       gl.drawArrays(gl.POINTS, 0, STARS.n);
     }
@@ -5049,7 +5086,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*2.-1.,a=aI.xy,b=aI.zw,
       um(p, 'uVP', RD.VP);
       um(p, 'uIVP', RD.IVP);
       u3(p, 'uEye', RD.eye);
-      u2(p, 'uPx', 1 / RD.w, 1 / RD.h);
+      u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
       u3(p, 'uBx', [cos(L.az), 0, sin(L.az)]);
       u3(p, 'uBz', [sin(L.az), 0, -cos(L.az)]);
       /* ветки вспыхивают с первым разрядом и гаснут раньше ствола */
@@ -5076,7 +5113,7 @@ void main(){
  float cmp=clamp((rut*1.05+(st-.5)*1.7+(st2-.5)*.8-.16+wet*.7)*1.35,0.,1.)*road;
  float gr=clamp(smoothstep(hw+6.5,hw+1.2,ad)+(n2.r-.5)*1.2+(n1.g-.5)*1.2,0.,1.);
  vec4 w=vec4(road-cmp,cmp,(1.-road)*(1.-gr),(1.-road)*gr);
- vec2 uv=P.xz*.46,dx=dFdx(uv),dy=dFdy(uv);vec4 A=vec4(0),B=vec4(0);float W=0.;
+ vec2 uv=P.xz*.46,dx=dFdx(uv)*exp2(uMb),dy=dFdy(uv)*exp2(uMb);vec4 A=vec4(0),B=vec4(0);float W=0.;
 #define LAY(q,l,s) if(q>.03){vec4 a=textureGrad(uGa,vec3(uv*s,l),dx*s,dy*s),b=textureGrad(uGn,vec3(uv*s,l),dx*s,dy*s);float k=q*(.12+a.a);k*=k;A+=a*k;B+=b*k;W+=k;}
  LAY(w.x,0.,1.)LAY(w.y,1.,.83)LAY(w.z,2.,.71)LAY(w.w,3.,.9)
  A/=W;B/=W;vec3 alb=A.rgb;float h=A.a,rough=B.z,cav=B.w;
@@ -5190,16 +5227,16 @@ out vec3 P,N,Cr;out vec2 uv;out vec4 tc;flat out float fd;` +
  N=n;uv=aU*4.;/* aJ.w: целая часть — затенение (0–15), дробная — оттенок */tc=vec4(aC.rgb*2.*(1.+(fract(aJ.w)-.5)*vec3(.55,.30,.25)),aC.a*floor(aJ.w)/15.);fd=aJ.z;gl_Position=uVP*vec4(P,1.);}`;
   const GL_ALPHA = `
 /* альфа-тест с поправкой на уровень детализации: дальняя листва не редеет */
-bool cut(vec4 a,vec2 uv,float S,float fade,float thr){vec2 x=dFdx(uv*S),y=dFdy(uv*S);float l=max(0.,.5*log2(max(dot(x,x),dot(y,y))+1e-6)),k=ign(gl_FragCoord.xy+uFr*5.588);return a.a*(1.+l*.30)<thr+(k-.5)*.35||(fade<.995&&fade<k);}`;
+bool cut(vec4 a,vec2 uv,float S,float fade,float thr){vec2 x=dFdx(uv*S),y=dFdy(uv*S);float l=max(0.,.5*log2(max(dot(x,x),dot(y,y))+1e-6)+uMb),k=ign(gl_FragCoord.xy+uFr*5.588);return a.a*(1.+l*.30)<thr+(k-.5)*.35||(fade<.995&&fade<k);}`;
   const FS_VEG =
     GL_LIGHT +
     GL_ALPHA +
     `in vec3 P,N,Cr;in vec2 uv;in vec4 tc;flat in float fd;uniform sampler2D uVa,uVn;uniform vec4 uLk;out vec4 o;
-void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;float fw=fd;
+void main(){vec4 a=texture(uVa,uv,uMb);bool bark=uv.x<.28;float fw=fd;
  /* камеру повернули в лес: ветки и стволы между ней и машиной тают. uLk — середина машины и сила */
  if(uLk.w>0.){vec3 lk=uLk.xyz-uEye;float lt=dot(P-uEye,lk)/max(dot(lk,lk),1e-4),lc=clamp(lt,0.,1.),lw=mix(1.,2.3,lc);fw*=1.-uLk.w*smoothstep(lw*1.5,lw,distance(P,uEye+lk*lc))*smoothstep(1.15,.95,lt);}
  if(!bark&&cut(a,uv,2048.,fw,.42))discard;if(bark&&fw<.995&&fw<ign(gl_FragCoord.xy+uFr*5.588))discard;
- vec4 b=texture(uVn,uv);vec3 alb=a.rgb/max(a.a,.05)*tc.rgb;if(!bark)alb*=vec3(1.22,.96,.86);b.xyz/=max(b.a,.05);vec2 m=b.xy*2.-1.;
+ vec4 b=texture(uVn,uv,uMb);vec3 alb=a.rgb/max(a.a,.05)*tc.rgb;if(!bark)alb*=vec3(1.22,.96,.86);b.xyz/=max(b.a,.05);vec2 m=b.xy*2.-1.;
  vec3 p1=dFdx(P),p2=dFdy(P);vec2 t1=dFdx(uv),t2=dFdy(uv);vec3 T=p1*t2.y-p2*t1.y,Bt=p2*t1.x-p1*t2.x;float il=inversesqrt(max(max(dot(T,T),dot(Bt,Bt)),1e-14));
  vec3 V=normalize(uEye-P),n0=normalize(N),n=normalize(n0+(T*m.x+Bt*m.y)*il*(bark?1.1:.8));float ao=tc.a*b.z;
  /* мокрая хвоя и кора темнее и глаже, капли на них искрят в лучах фар */
@@ -5222,7 +5259,7 @@ void main(){vec4 a=texture(uVa,uv);bool bark=uv.x<.28;float fw=fd;
     GL_LIGHT +
     GL_ALPHA +
     `in vec3 P,Rt,Fw;in vec2 uv,cq;flat in float fd,tn,mr,am,th;uniform sampler2D uT0,uT1;out vec4 o;
-void main(){vec4 a=texture(uT0,uv);if(cut(a,uv,2048.,fd,.36))discard;vec4 b=texture(uT1,uv);b.xyz/=max(b.a,.05);vec2 m=b.xy*2.-1.;
+void main(){vec4 a=texture(uT0,uv,uMb);if(cut(a,uv,2048.,fd,.36))discard;vec4 b=texture(uT1,uv,uMb);b.xyz/=max(b.a,.05);vec2 m=b.xy*2.-1.;
  vec3 n=normalize(Rt*m.x+vec3(0,1,0)*m.y+Fw*sqrt(max(.02,1.-dot(m,m)))),V=normalize(uEye-P);vec3 alb=a.rgb/max(a.a,.05)*(1.+(tn-.5)*vec3(.55,.30,.25))*vec3(1.15,.97,.90);
  /* днём снимок освещается как объёмная крона: солнечный бок, тёмная глубина, края на просвет. За краем карт теней солнце достаёт верхушкам и опушке */
  float dy=day(),x=clamp(cq.x*1.6,-1.,1.),z=sqrt(1.-x*x),ao=b.z*am;alb*=mix(vec3(1.-uWx.x*.36),mix(vec3(1.12,1.16,.74),vec3(1.06,1.16,.74),uWx.x),dy);
@@ -6727,31 +6764,44 @@ void main(){float z=texture(uDp,v).r;vec4 f=uIVP*vec4(v*2.-1.,z*2.-1.,1.);vec3 E
   o.rgb+=mix(uSunC,dot(uSunC,vec3(.35,.5,.15))*vec3(1.16,1.,.72),.45)*ph*q*(uCs.w>0.?cloudSh(uEye+D*min(L,40.)):1.);}
 #endif
 }`;
-  const FS_TAA = `in vec2 v;uniform sampler2D uT0,uT1,uT2;uniform highp sampler2D uDp;uniform mat4 uRe,uReC;uniform vec2 uPx;uniform float uA,uVk;out vec4 o;
-float lz(float d){return 1./max(1.-d,1e-6);}
-void main(){ivec2 p=ivec2(gl_FragCoord.xy),S=textureSize(uT0,0)-1;vec4 c=texelFetch(uT0,p,0);
- /* ближайшая точка в кресте: чистые силуэты в движении */
- float d=texelFetch(uDp,p,0).r;ivec2 b=ivec2(0);const ivec2 K[4]=ivec2[4](ivec2(1,1),ivec2(-1,1),ivec2(1,-1),ivec2(-1,-1));
- for(int i=0;i<4;i++){float e=texelFetch(uDp,clamp(p+K[i],ivec2(0),S),0).r;if(e<d){d=e;b=K[i];}}
- float car=texelFetch(uT0,clamp(p+b,ivec2(0),S),0).a;vec2 w=v+vec2(b)*uPx;vec4 q=(car>.5?uReC:uRe)*vec4(w*2.-1.,d*2.-1.,1.);vec2 h=q.xy/q.w*.5+.5-vec2(b)*uPx;
+  /* Временное сглаживание, оно же увеличение. Мир считается в меньшем размере, и каждый кадр сетка точек чуть сдвинута (uJ — сдвиг в точках мира),
+     а прошлый кадр хранится в большем: за несколько кадров в каждую его точку попадает своя проба, и картинка чётче, чем считается за раз */
+  const FS_TAA = `in vec2 v;uniform sampler2D uT0,uT1,uT2;uniform highp sampler2D uDp;uniform mat4 uRe,uReC;uniform vec2 uPx,uJ;uniform float uA,uVk,uNr;out vec4 o;
+/* прошлый кадр кубической выборкой в пять проб: обычная линейная на ходу мылит его с каждым кадром сильнее */
+vec4 past(vec2 u){vec2 S=1./uPx,x=u*S,c=floor(x-.5)+.5,f=x-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,a=(c-1.)*uPx,b=(c+w2/w)*uPx,d=(c+2.)*uPx;
+ float k0=w.x*w0.y,k1=w0.x*w.y,k2=w.x*w.y,k3=w3.x*w.y,k4=w.x*w3.y;
+ return max((texture(uT1,vec2(b.x,a.y))*k0+texture(uT1,vec2(a.x,b.y))*k1+texture(uT1,b)*k2+texture(uT1,vec2(d.x,b.y))*k3+texture(uT1,vec2(b.x,d.y))*k4)/(k0+k1+k2+k3+k4),vec4(0.));}
+void main(){vec2 S=vec2(textureSize(uT0,0)),sp=v*S;ivec2 M=ivec2(S)-1,p=clamp(ivec2(floor(sp-uJ)),ivec2(0),M);
+ /* e — до середины ближайшей пробы. Девять соседей дают и цвет этой точки (ближние весят больше), и границы, в которых прошлому можно верить.
+    Веса сходят на нет плавно, иначе на увеличенном кадре проступает сетка;
+    самая близкая к глазу точка по углам — чистые силуэты в движении */
+ vec2 e=vec2(p)+.5+uJ-sp;vec4 c=vec4(0.);vec3 m1=vec3(0.),m2=m1,f=m1;float zc=texelFetch(uDp,p,0).r,d=zc,am=0.,W=0.,N=0.,car=0.;ivec2 b=ivec2(0);
+ for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 g=ivec2(x,y),i=clamp(p+g,ivec2(0),M);vec4 t=texelFetch(uT0,i,0);vec3 s=t.rgb/(1.+max(t.r,max(t.g,t.b)));vec2 q=e+vec2(g);float k=max(1.-dot(q,q)*.62,0.),n=max(1.-dot(q,q)*.44,0.);k*=k;n*=n;
+  m1+=s*n;m2+=s*s*n;N+=n;f+=s*k;W+=k;am=max(am,t.a);if(x==0&&y==0)c=t;else if(x!=0&&y!=0){float z=texelFetch(uDp,i,0).r;if(z<d){d=z;b=g;car=t.a;}}}
+ if(b==ivec2(0))car=c.a;m1/=N;m2=sqrt(max(m2/N-m1*m1,0.));vec3 cc=f/W;
+ vec2 w=(vec2(p+b)+.5+uJ)/S;vec4 q=(car>.5?uReC:uRe)*vec4(w*2.-1.,d*2.-1.,1.);vec2 mo=w-(q.xy/q.w*.5+.5),h=v-mo;float mv=length(mo/uPx),be=exp(-3.2*dot(e,e));
  /* объёмный свет половинного размера с учётом глубины */
- vec2 vs=vec2(textureSize(uT2,0)),vp=v*vs;
- int VK=int(uVk);if(VK==4)vp-=.5;
- ivec2 vi=ivec2(floor(vp));vec2 vf=fract(vp)-.5;vec3 vol=vec3(0);float vw=0.;float zc=texelFetch(uDp,p,0).r;
- /* девять соседей: у каждого свой сдвиг шагов вдоль луча, вместе они дают ровный свет без ряби */
- float L0=1./max(1.-zc,1e-6);for(int i=0;i<VK;i++){ivec2 g=VK==4?ivec2(i&1,i>>1):ivec2(i%3,i/3)-1;vec4 s=texelFetch(uT2,clamp(vi+g,ivec2(0),ivec2(vs)-1),0);vec2 e=VK==4?1.-abs(vec2(g)-vf-.5):max(1.5-abs(vec2(g)-vf),0.);float k=e.x*e.y+.001;float near=L0*.085;k/=.05+abs(s.a-near)/(near+1.);vol+=s.rgb*k;vw+=k;}vol*=(1.-.72*smoothstep(.7,.79,c.a))/vw;
- vec3 m1=vec3(0),m2=vec3(0);float am=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec4 g=texelFetch(uT0,clamp(p+ivec2(x,y),ivec2(0),S),0);vec3 s=g.rgb;am=max(am,g.a);s=s/(1.+max(s.r,max(s.g,s.b)));m1+=s;m2+=s*s;}
- m1/=9.;m2=sqrt(max(m2/9.-m1*m1,0.));vec3 cc=c.rgb+vol;vec3 vm=vol/(1.+max(vol.r,max(vol.g,vol.b)));
- cc=cc/(1.+max(cc.r,max(cc.g,cc.b)));float a=uA;if(h.x<0.||h.y<0.||h.x>1.||h.y>1.)a=1.;vec4 H=texture(uT1,h);vec3 hh=H.rgb/(1.+max(H.r,max(H.g,H.b)));
- vec3 lo=m1-m2*1.35,hi=m1+m2*1.35+vm*1.6;hh=clamp(hh,lo,hi);a=max(a,min(.35,length((h-v)/uPx)*.0045));if(abs(H.a-c.a)>.5)a=max(a,.35);if(abs(c.a-.8)<.02){a=max(a,.40);cc=mix(cc,m1+vm,.35);}
+ vec3 vm=vec3(0.);
+ if(uVk>.5){vec2 vs=vec2(textureSize(uT2,0)),vp=(vec2(p)+.5)/S*vs-.5;ivec2 vi=ivec2(floor(vp));vec2 vf=fract(vp);vec3 vol=vec3(0.);float vw=0.,L=uNr/max(1.-zc,uNr/700.);
+  for(int i=0;i<4;i++){ivec2 g=ivec2(i&1,i>>1);vec4 s=texelFetch(uT2,clamp(vi+g,ivec2(0),ivec2(vs)-1),0);vec2 k=1.-abs(vec2(g)-vf);float n=(k.x*k.y+.001)/(.05+abs(s.a-L)/(L+1.));vol+=s.rgb*n;vw+=n;}
+  vol*=(1.-.72*smoothstep(.7,.79,c.a))/vw;vm=vol/(1.+max(vol.r,max(vol.g,vol.b)));cc=cc/max(1.-max(cc.r,max(cc.g,cc.b)),.004)+vol;cc/=1.+max(cc.r,max(cc.g,cc.b));}
+ /* точка, рядом с которой в этом кадре пробы нет, верит прошлому больше; на быстром ходу все верят одинаково, иначе края веток крошатся */
+ float a=min(uA*mix(1.,be,.7*smoothstep(12.,3.,mv)),1.);if(h.x<0.||h.y<0.||h.x>1.||h.y>1.)a=1.;vec4 H=mv<.02?texture(uT1,v):past(h);vec3 hh=H.rgb/(1.+max(H.r,max(H.g,H.b)));
+ float gm=mix(1.9,1.3,min(mv,1.));vec3 lo=m1-m2*gm,hi=m1+m2*gm+vm*1.6;hh=clamp(hh,lo,hi);a=max(a,min(.5,mv*.009));if(abs(H.a-c.a)>.5)a=max(a,.35);if(abs(c.a-.8)<.02){a=max(a,.40);cc=mix(cc,m1+vm,.35);}
  /* приборный экран: цифры меняются каждый кадр, прошлые за ними не тянутся */
  if(abs(c.a-.9)<.02)a=max(a,.6);
  /* здесь только что была щётка, рука или кузов: прошлый цвет не годится */
  if(am<.1&&H.a>.12)a=1.;
  vec3 r=mix(hh,cc,a);r=r/max(1.-max(r.r,max(r.g,r.b)),.004);o=vec4(max(vec3(0.),r),mix(H.a,c.a,a));}`;
-  const FS_MB = `in vec2 v;uniform sampler2D uT0;uniform highp sampler2D uDp;uniform mat4 uRe;uniform vec2 uPx;uniform float uK,uFr;out vec4 o;
-void main(){vec4 c=texture(uT0,v);if(c.a>.5){o=c;return;}float d=texture(uDp,v).r;vec4 q=uRe*vec4(v*2.-1.,d*2.-1.,1.);vec2 V=(v-(q.xy/q.w*.5+.5))*uK;float l=length(V/uPx);if(l<.8){o=c;return;}
- V*=min(1.,.075/length(V*vec2(1.,uPx.x/uPx.y)));float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFr*5.588,vec2(.06711056,.00583715))));vec3 s=c.rgb*.6;float w=.6;
+  /* у каждой точки объёмного света свой сдвиг шагов вдоль луча; вместе с соседями на той же глубине они дают ровный свет без ряби */
+  const FS_VBL = `uniform sampler2D uT0;out vec4 o;void main(){ivec2 p=ivec2(gl_FragCoord.xy),M=textureSize(uT0,0)-1;float L=texelFetch(uT0,p,0).a,W=0.;vec3 s=vec3(0.);
+ for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec4 g=texelFetch(uT0,clamp(p+ivec2(x,y),ivec2(0),M),0);float k=(x==0?1.:.7)*(y==0?1.:.7)/(.05+abs(g.a-L)/(L+1.));s+=g.rgb*k;W+=k;}o=vec4(s/W,L);}`;
+  const FS_MB = `in vec2 v;uniform sampler2D uT0;uniform highp sampler2D uDp;uniform mat4 uRe;uniform vec2 uPx;uniform float uK,uFr,uMx;out vec4 o;
+/* глубина мельче картинки: берём её между четырьмя точками, чтобы граница смаза не шла лесенкой */
+void main(){vec4 c=texture(uT0,v);if(c.a>.5){o=c;return;}ivec2 D=textureSize(uDp,0)-1;vec2 g=v*vec2(D+1)-.5,f=fract(g);ivec2 p=ivec2(floor(g));
+#define Z(x,y) texelFetch(uDp,clamp(p+ivec2(x,y),ivec2(0),D),0).r
+ float d=mix(mix(Z(0,0),Z(1,0),f.x),mix(Z(0,1),Z(1,1),f.x),f.y);vec4 q=uRe*vec4(v*2.-1.,d*2.-1.,1.);vec2 V=(v-(q.xy/q.w*.5+.5))*uK;float l=length(V/uPx);if(l<.8){o=c;return;}
+ V*=min(1.,uMx/length(V*vec2(1.,uPx.x/uPx.y)));float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFr*5.588,vec2(.06711056,.00583715))));vec3 s=c.rgb*.6;float w=.6;
  for(int i=0;i<MBN;i++){vec2 u=v+V*((float(i)+j)/float(MBN)-.5);vec4 t=texture(uT0,u);float k=(1.-smoothstep(.02,.4,t.a))*step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.);s+=t.rgb*k;w+=k;}o=vec4(s/w,c.a);}`;
   const FS_DOWN = `in vec2 v;uniform sampler2D uT0;uniform vec2 uPx;uniform float uK;out vec4 o;void main(){vec3 s=texture(uT0,v).rgb*4.;vec2 h=uPx;vec3 a=texture(uT0,v-h).rgb,b=texture(uT0,v+h).rgb,c=texture(uT0,v+vec2(h.x,-h.y)).rgb,d=texture(uT0,v+vec2(-h.x,h.y)).rgb;
  s+=a+b+c+d;s/=8.;if(uK>0.)s=min(s,vec3(uK));o=vec4(s,1.);}`;
@@ -6784,11 +6834,13 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
  c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c=mix(c,c*c*(3.-2.*c),uGk.y);
  float g=fract(sin(dot(gl_FragCoord.xy+mod(uFr,64.)*vec2(7.13,3.77),vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*(.012+.022*(1.-l)*smoothstep(0.,.08,l))*mix(.55,1.,uNt);o=vec4(c*uFade,1.);}`;
 
-  /* уровни качества; view — дальность леса ночью, far — ясным днём, sun — шагов луча солнца в воздухе */
+  /* уровни качества; res — в каком размере копится картинка (доля холста), up — в каком считается мир (доля от res): остальное добирают соседние кадры;
+     view — дальность леса ночью, far — ясным днём, sun — шагов луча солнца в воздухе */
   const QS = [
     {
       name: 'Низкое',
-      res: 0.62,
+      res: 0.76,
+      up: 0.66,
       dpr: 1.5,
       sh: 0,
       near: 20,
@@ -6805,7 +6857,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     },
     {
       name: 'Среднее',
-      res: 0.74,
+      res: 0.86,
+      up: 0.7,
       dpr: 1.75,
       sh: 1024,
       near: 27,
@@ -6823,6 +6876,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     {
       name: 'Высокое',
       res: 0.92,
+      up: 0.86,
       dpr: 2,
       sh: 1536,
       near: 38,
@@ -6843,8 +6897,12 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     frame: 0,
     id: 0,
     dyn: 1,
+    /* w×h — сколько точек мира считается за кадр, ow×oh — размер, в котором копится картинка; out — его поправка на слабое устройство */
     w: 0,
     h: 0,
+    ow: 0,
+    oh: 0,
+    out: 1,
     hist: 0,
     first: true,
     light: { p: [0, 0, 0], d: [0, 0, -1] },
@@ -6933,6 +6991,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('dcard', VS_STD, FS_DEPTH, 'DMG');
     prog('cookie', VS_FULL, FS_COOKIE);
     prog('vol', VS_FULL, FS_VOL, sh + 'VSTEPS=' + QS[q].vol + ' SVN=' + QS[q].sun);
+    prog('vbl', VS_FULL, FS_VBL);
     prog('taa', VS_FULL, FS_TAA);
     prog('mb', VS_FULL, FS_MB, 'MBN=' + QS[q].mb);
     prog('down', VS_FULL, FS_DOWN);
@@ -6973,56 +7032,71 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
   }
-  /* размеры буферов: холст и внутреннее разрешение с динамическим масштабом */
+  /* размеры буферов: холст, накопленная картинка и мир с динамическим масштабом. Картинка своего размера на ходу почти не меняет,
+     поэтому подстройка под скорость устройства трогает только буферы мира и проходит незаметно */
   function resize(force) {
     const Q = QS[RD.q],
       dpr = RD.forceDpr || min(devicePixelRatio || 1, Q.dpr),
       W = max(64, Math.round(innerWidth * dpr)),
       H = max(64, Math.round(innerHeight * dpr)),
-      k = Q.res * RD.dyn,
-      w = max(64, Math.round((W * k) / 8) * 8),
-      h = max(64, Math.round((w * H) / W / 2) * 2);
-    if (!force && W === cv.width && H === cv.height && w === RD.w && h === RD.h) return;
-    /* сменилась только чёткость: прошлый кадр переедет в новый размер, и картинка не мигнёт */
-    const old = !force && RD.hT && !RD.first && W === cv.width && H === cv.height && RD.bT[2] ? [RD.hT[RD.hist], RD.bT[2]] : [];
-    cv.width = W;
-    cv.height = H;
-    if (w === RD.w && h === RD.h && !force) return;
-    for (const t of RD.tx || []) if (!old.includes(t)) gl.deleteTexture(t);
-    for (const t of RD.fb || []) gl.deleteFramebuffer(t);
-    RD.w = w;
-    RD.h = h;
-    const o = { clamp: 1 },
-      T = (a, b, c, d) => {
-        const t = tex2(a, b, c, d);
-        RD.tx.push(t);
-        return t;
+      side = k => {
+        const w = max(64, Math.round((W * k) / 8) * 8);
+        return [w, max(64, Math.round((w * H) / W / 2) * 2)];
       },
-      F = (...a) => {
-        const f = fbo(...a);
-        RD.fb.push(f);
-        return f;
+      [ow, oh] = side(Q.res * RD.out),
+      [w, h] = side(Q.res * RD.out * Q.up * RD.dyn),
+      size = W !== cv.width || H !== cv.height,
+      big = force || size || ow !== RD.ow || oh !== RD.oh;
+    if (!big && w === RD.w && h === RD.h) return;
+    if (size) {
+      cv.width = W;
+      cv.height = H;
+    }
+    const o = { clamp: 1 },
+      make = (k, old = []) => {
+        const L = (RD.mem ||= {})[k] || { t: [], f: [] };
+        for (const t of L.t) if (!old.includes(t)) gl.deleteTexture(t);
+        for (const f of L.f) gl.deleteFramebuffer(f);
+        const N = (RD.mem[k] = { t: [], f: [] });
+        return [
+          (...a) => N.t[N.t.push(tex2(...a)) - 1],
+          (...a) => N.f[N.f.push(fbo(...a)) - 1],
+        ];
       };
-    RD.tx = [];
-    RD.fb = [];
-    RD.cT = T(w, h, HDR, o);
-    RD.dT = T(w, h, gl.DEPTH_COMPONENT24, { clamp: 1, near: 1 });
-    RD.main = F([RD.cT], RD.dT);
-    RD.hT = [T(w, h, HDR, o), T(w, h, HDR, o)];
+    if (big || w !== RD.w || h !== RD.h) {
+      const [T, F] = make('world');
+      RD.w = w;
+      RD.h = h;
+      RD.cT = T(w, h, HDR, o);
+      RD.dT = T(w, h, gl.DEPTH_COMPONENT24, { clamp: 1, near: 1 });
+      RD.main = F([RD.cT], RD.dT);
+      /* кадр с отражениями в лужах */
+      RD.wT = T(w, h, HDR, o);
+      RD.wF = F([RD.wT]);
+      /* объёмный свет: как посчитан и сглаженный по соседям */
+      RD.vT = [0, 1].map(() => T(w >> 1, h >> 1, HDR, { clamp: 1, near: 1 }));
+      RD.vF = RD.vT.map(t => F([t]));
+      /* текстуры берём чуть чётче, чем просит размер мира: сдвиги кадров добирают их до размера картинки */
+      RD.mip = max(-1, Math.log2(w / ow) * 0.85);
+      /* чем меньше считаем, тем длиннее круг сдвигов: иначе часть точек картинки не дождётся своей пробы */
+      RD.jn = w / ow > 0.8 ? 8 : w / ow > 0.55 ? 16 : 32;
+    }
+    if (!big) return;
+    /* сменилась только чёткость картинки: прошлый кадр переедет в новый размер, и она не мигнёт */
+    const old = !force && !size && RD.hT && !RD.first && RD.bT[2] ? [RD.hT[RD.hist], RD.bT[2]] : [],
+      [T, F] = make('pic', old);
+    RD.ow = ow;
+    RD.oh = oh;
+    RD.hT = [T(ow, oh, HDR, o), T(ow, oh, HDR, o)];
     RD.hF = RD.hT.map(t => F([t]));
-    RD.mT = T(w, h, HDR, o);
+    RD.mT = T(ow, oh, HDR, o);
     RD.mF = F([RD.mT]);
-    RD.gF = F([RD.mT], RD.dT);
-    RD.gF0 = RD.hT.map(t => F([t], RD.dT));
-    const v = [w >> 1, h >> 1];
-    RD.vT = T(v[0], v[1], HDR, { clamp: 1, near: 1 });
-    RD.vF = F([RD.vT]);
     RD.bT = [];
     RD.bF = [];
-    let bw = w >> 1,
-      bh = h >> 1;
+    let bw = ow >> 1,
+      bh = oh >> 1;
     for (let i = 0; i < 6 && bw > 8 && bh > 8; i++) {
-      const t = T(bw, bh, HDR, o);
+      const t = T(bw, bh, GLOW, o);
       RD.bT.push(t);
       RD.bF.push(F([t]));
       bw >>= 1;
@@ -7055,6 +7129,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u3(p, 'uEye', eye);
     u1(p, 'uT', RD.time);
     u1(p, 'uFr', RD.frame % 64);
+    u1(p, 'uMb', vp === RD.VPj ? RD.mip : 0);
     um(p, 'uLM', RD.LM);
     u3(p, 'uLP', L.p);
     u3(p, 'uLD', L.d);
@@ -7092,16 +7167,15 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u4(p, 'uCarP', RD.carP[0], RD.carP[1], RD.carP[2], RD.wake);
     return p;
   }
-  const HAL = [
-    [0.5, 0.333],
-    [0.25, 0.667],
-    [0.75, 0.111],
-    [0.125, 0.444],
-    [0.625, 0.778],
-    [0.375, 0.222],
-    [0.875, 0.556],
-    [0.0625, 0.889],
-  ];
+  /* сдвиги сетки точек мира от кадра к кадру: последовательность Холтона по основаниям 2 и 3 */
+  const HAL = Array.from({ length: 32 }, (_, i) =>
+    [2, 3].map(b => {
+      let f = 1,
+        r = 0;
+      for (let k = i + 1; k > 0; k = floor(k / b)) r += (f /= b) * (k % b);
+      return r;
+    }),
+  );
   RD.ptP = new Float32Array(8);
   RD.ptC = new Float32Array(6);
   RD.back = [0, 0, 1];
@@ -7135,29 +7209,27 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   function cull(VP, eye, view, out = VIS) {
     const pl = planes(VP);
     out.length = 0;
-    const n = ceil(view / CS),
-      ci = floor((eye[0] - GR.x0) / CS),
-      cj = floor((eye[2] - GR.z0) / CS);
-    for (let j = cj - n; j <= cj + n; j++)
-      for (let i = ci - n; i <= ci + n; i++) {
-        const c = WORLD.map.get(j * 4096 + i);
-        if (!c || !c.vao) continue;
-        const dx = c.x - eye[0],
-          dz = c.z - eye[2],
-          d = hypot(dx, dz);
-        if (d > view + 20) continue;
-        let ok = true;
-        const y = c.y + 8;
-        for (const p of pl)
-          if (p[0] * c.x + p[1] * y + p[2] * c.z + p[3] < -27 - c.h) {
-            ok = false;
-            break;
-          }
-        if (ok) {
-          c.d = d;
-          out.push(c);
-        }
+    const L = (WORLD.list ||= WORLD.cells.filter(c => c.vao)),
+      far = (view + 20) ** 2;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i],
+        dx = c.x - eye[0],
+        dz = c.z - eye[2],
+        d = dx * dx + dz * dz;
+      if (d > far) continue;
+      const y = c.y + 8;
+      let m = 1e9;
+      for (let k = 0; k < 4; k++) {
+        const p = pl[k],
+          s = p[0] * c.x + p[1] * y + p[2] * c.z + p[3];
+        if (s < m) m = s;
       }
+      if (m < -27 - c.h) continue;
+      c.d = sqrt(d);
+      /* участок целиком внутри обзора: деревья в нём по одному проверять незачем */
+      c.all = m > 27 + c.h;
+      out.push(c);
+    }
     out.sort((a, b) => a.d - b.d);
     return pl;
   }
@@ -7207,22 +7279,25 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     IMP.inst.n = 0;
     for (const k in PROPS) PROPS[k].inst.n = 0;
     const I = IMP.inst,
+      ID = I.data,
       ex = eye[0],
       ez = eye[2],
+      s2 = small * small,
       /* чем дальше край леса, тем длиннее деревья проступают из дымки */
       fw = 22 + max(0, view - 240) * 0.2;
     for (const c of cells) {
-      const a = c.tr;
-      for (let k = 0; k < a.length; k += 8) {
-        if (parts > 1 && (k >> 3) % parts !== part) continue;
+      const a = c.tr,
+        look = pl && !c.all;
+      for (let k = part * 8, K = parts * 8; k < a.length; k += K) {
         const t = a[k + 6],
           T = TYPES[t],
           dx = a[k] - ex,
           dz = a[k + 2] - ez,
-          d = sqrt(dx * dx + dz * dz);
-        if (!T.far && d >= small) continue;
+          dd = dx * dx + dz * dz;
+        if (!T.far && dd >= s2) continue;
+        const d = sqrt(dd);
         let sc = a[k + 3];
-        if (pl) {
+        if (look) {
           /* полтора метра запаса на ветер */
           const R = T.gpu.R * sc + 1.5,
             H = T.gpu.H * sc;
@@ -7252,7 +7327,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
           }
           if (d > nr - 5 && d < view && I.n < I.cap) {
             const o = I.n++ * 8,
-              D = I.data;
+              D = ID;
             D[o] = a[k];
             D[o + 1] = a[k + 1];
             D[o + 2] = a[k + 2];
@@ -7290,21 +7365,55 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         D[o + 7] = e.o[6];
       }
     }
-    const up = g => {
-      if (!g.n) return;
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.data, 0, g.n * 8);
-    };
-    gl.bindVertexArray(null);
-    for (const t of TYPES) up(t.gpu.inst);
-    up(I);
-    for (const k in PROPS) up(PROPS[k].inst);
+    sendInst();
   }
+  /* Все экземпляры прохода уходят в видеопамять одним куском, каждый раз в новую область: видеокарта ещё дорисовывает прошлый проход по старым данным,
+     и ждать её нельзя. at — где в куске начинается порода */
+  const INST = { buf: null, D: new Float32Array(1 << 15), L: null, set: new Map() };
+  function sendInst() {
+    const S = INST;
+    S.L ||= [...TYPES.map(t => t.gpu), IMP, ...Object.values(PROPS)];
+    S.buf ||= gl.createBuffer();
+    let n = 0;
+    for (const g of S.L) n += g.inst.n * 8;
+    if (n > S.D.length) S.D = new Float32Array(n * 1.5);
+    const D = S.D;
+    n = 0;
+    for (const g of S.L) {
+      const I = g.inst,
+        m = I.n * 8,
+        s = I.data;
+      I.at = n * 4;
+      if (m < 512) for (let i = 0; i < m; i++) D[n + i] = s[i];
+      else D.set(s.subarray(0, m), n);
+      n += m;
+    }
+    if (!n) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, S.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, D, gl.STREAM_DRAW, 0, n);
+  }
+  /* включить сетку породы и показать ей её кусок общего буфера */
+  function useInst(g) {
+    gl.bindVertexArray(g.vao);
+    if (g.inst.was === g.inst.at) return;
+    const o = (g.inst.was = g.inst.at);
+    gl.bindBuffer(gl.ARRAY_BUFFER, INST.buf);
+    gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, o);
+    gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, o + 16);
+  }
+  const drawProps = () => {
+    for (const k in PROPS) {
+      const g = PROPS[k];
+      if (!g.inst.n) continue;
+      useInst(g);
+      gl.drawElementsInstanced(gl.TRIANGLES, g.n, g.type, 0, g.inst.n);
+    }
+  };
   const drawVeg = () => {
     for (const t of TYPES) {
       const g = t.gpu;
       if (g.inst.n) {
-        gl.bindVertexArray(g.vao);
+        useInst(g);
         gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0, g.inst.n);
       }
     }
@@ -7314,7 +7423,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u3(p, 'uFace', face);
     gl.uniform4fv(p.u.uCell, IMP.cells);
     u2(p, 'uCw', IMP.cw[0], IMP.cw[1]);
-    gl.bindVertexArray(IMP.vao);
+    useInst(IMP);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, IMP.inst.n);
   };
   function drawRoad(s0, s1) {
@@ -7366,12 +7475,33 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     return d;
   }
   const NFW = { s: 0, d: 0, ad: 0, i: 0 };
+  /* Размытие в движении: выдержка, с, и самый длинный след, доля ширины кадра */
+  const BLUR = [
+    [0, 0],
+    [1 / 210, 0.03],
+    [1 / 90, 0.06],
+  ];
+  /* на сколько точек самое быстрое место кадра уехало с прошлого раза: вдаль и в двух метрах от глаза */
+  function smear(m, w, h) {
+    let d = 0;
+    for (const z of [1, 1 - CAM.near])
+      for (const x of [-1, 0, 1])
+        for (const y of [-1, 0, 1]) {
+          const q = m[3] * x + m[7] * y + m[11] * z + m[15],
+            X = (m[0] * x + m[4] * y + m[8] * z + m[12]) / q - x,
+            Y = (m[1] * x + m[5] * y + m[9] * z + m[13]) / q - y;
+          d = max(d, hypot(X * w, Y * h) / 2);
+        }
+    return d;
+  }
   function renderFrame(dt) {
     const Q0 = QS[RD.q],
       Q = { ...Q0, view: (RD.far = viewFar(Q0)) },
       C = CAM,
       w = RD.w,
-      h = RD.h;
+      h = RD.h,
+      ow = RD.ow,
+      oh = RD.oh;
     RD.frame++;
     RD.id++;
     RD.time += dt;
@@ -7379,10 +7509,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     /* на открытом месте утренний туман гуще */
     RD.open = damp(RD.open, zone(nearest(C.p[0], C.p[2], NFW).s, 'open'), RD.first ? 99 : 0.8, max(dt, 0.001));
     M4.view(TMPV, C.p, C.f, C.u);
-    M4.persp(PRJ, C.fov, w / h, C.near, 700);
+    M4.persp(PRJ, C.fov, ow / oh, C.near, 700);
     M4.mul(RD.VP, PRJ, TMPV);
     PRJJ.set(PRJ);
-    const H = HAL[RD.frame & 7];
+    const H = HAL[RD.frame % RD.jn];
     PRJJ[8] += ((H[0] - 0.5) * 2) / w;
     PRJJ[9] += ((H[1] - 0.5) * 2) / h;
     M4.mul(RD.VPj, PRJJ, TMPV);
@@ -7433,7 +7563,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       p = use(progFinish(PROGS.dimp), RD.LM, RD.light.p);
       drawImp(p, RD.light.p);
       p = use(progFinish(PROGS.dstdi), RD.LM, RD.light.p);
-      for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
+      drawProps();
       gl.disable(gl.POLYGON_OFFSET_FILL);
       bind(UNIT.uSh, RD.shT);
     }
@@ -7443,59 +7573,85 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     let p;
-    /* отражения в лужах: читает кадр и глубину, пишет в mT, который до размытия свободен */
+    /* отражения в лужах: читает кадр и глубину */
     if (RD.wat) {
-      target(RD.mF);
+      over(RD.wF);
       p = use(progFinish(PROGS.water), RD.VP);
       bind(UNIT.uT0, RD.cT);
-      bind(UNIT.uT1, RD.vT);
+      bind(UNIT.uT1, RD.vT[1]);
       bind(UNIT.uDp, RD.dT);
       um(p, 'uIVP', RD.IVP);
       u2(p, 'uNF', C.near, 700);
       u2(p, 'uWk', RD.churn, RD.churnL);
       tri();
     }
-    /* объёмный свет, половинное разрешение */
-    target(RD.vF);
-    p = use(progFinish(PROGS.vol));
-    bind(UNIT.uDp, RD.dT);
-    um(p, 'uIVP', RD.IVP);
-    /* в тумане фары светят молочным заревом */
-    u2(p, 'uVK', RD.volK ?? (VIEW.mode === 2 ? 0.0016 : 0.0045) * (1 + 2.4 * ENV.fg), 0);
-    u4(p, 'uRy', RD.ray[0], RD.ray[1], RD.fg[2], SUNS.far);
-    tri();
+    /* объёмный свет, половинное разрешение. Днём без лучей и дождя в воздухе светиться нечему */
+    const air = lampI > 20 || ENV.rn > 0 || (RD.ray[0] > 0 && RD.sunSh);
+    if (air) {
+      over(RD.vF[0]);
+      p = use(progFinish(PROGS.vol));
+      bind(UNIT.uDp, RD.dT);
+      um(p, 'uIVP', RD.IVP);
+      /* в тумане фары светят молочным заревом */
+      u2(p, 'uVK', RD.volK ?? (VIEW.mode === 2 ? 0.0016 : 0.0045) * (1 + 2.4 * ENV.fg), 0);
+      u4(p, 'uRy', RD.ray[0], RD.ray[1], RD.fg[2], SUNS.far);
+      tri();
+      over(RD.vF[1]);
+      p = progFinish(PROGS.vbl);
+      gl.useProgram(p.h);
+      bind(UNIT.uT0, RD.vT[0]);
+      tri();
+    } else if (RD.lit) {
+      target(RD.vF[1]);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    RD.lit = air;
     /* временное сглаживание */
     const cur = RD.hist ^ 1;
-    target(RD.hF[cur]);
+    over(RD.hF[cur]);
     p = progFinish(PROGS.taa);
     gl.useProgram(p.h);
-    bind(UNIT.uT0, RD.wat ? RD.mT : RD.cT);
+    bind(UNIT.uDp, RD.dT);
+    bind(UNIT.uT0, RD.wat ? RD.wT : RD.cT);
     bind(UNIT.uT1, RD.hT[RD.hist]);
-    bind(UNIT.uT2, RD.vT);
+    bind(UNIT.uT2, RD.vT[1]);
     um(p, 'uRe', REP);
     um(p, 'uReC', REC);
-    u2(p, 'uPx', 1 / w, 1 / h);
-    u1(p, 'uA', RD.first ? 1 : max(0.1, ENV.jolt));
-    u1(p, 'uVk', RD.q && RD.ray[0] > 0 ? 9 : 4);
+    u2(p, 'uPx', 1 / ow, 1 / oh);
+    u2(p, 'uJ', H[0] - 0.5, H[1] - 0.5);
+    u1(p, 'uNr', C.near);
+    u1(p, 'uA', RD.first ? 9 : max(0.14, ENV.jolt));
+    u1(p, 'uVk', air ? 1 : 0);
     tri();
     RD.hist = cur;
-    /* размытие в движении по глубине: мир смазан, машина резкая */
-    target(RD.mF);
-    p = progFinish(PROGS.mb);
-    gl.useProgram(p.h);
-    bind(UNIT.uT0, RD.hT[cur]);
-    um(p, 'uRe', REP);
-    u2(p, 'uPx', 1 / w, 1 / h);
-    u1(p, 'uK', RD.first ? 0 : (RD.mbK ?? clamp((CARS.view === 1 ? 1 / 52 : 1 / 78) / max(dt, 1 / 240), 0.15, 2)));
-    u1(p, 'uFr', RD.frame % 64);
-    tri();
+    /* размытие в движении по глубине: мир смазан, машина резкая. Выдержка постоянная, поэтому на 30 и на 60 кадрах след одной длины.
+       Когда всё сдвинулось меньше чем на точку, смазывать нечего, и кадр просто копируется */
+    const [mk, mx] = BLUR[SET.mb] || BLUR[1],
+      K = RD.first ? 0 : (RD.mbK ?? min(mk / max(dt, 1 / 240), 1));
+    if (K > 0 && smear(REP, ow, oh) * K > 1) {
+      over(RD.mF);
+      p = progFinish(PROGS.mb);
+      gl.useProgram(p.h);
+      bind(UNIT.uT0, RD.hT[cur]);
+      um(p, 'uRe', REP);
+      u2(p, 'uPx', 1 / ow, 1 / oh);
+      u1(p, 'uK', K);
+      u1(p, 'uMx', mx);
+      u1(p, 'uFr', RD.frame % 64);
+      tri();
+    } else {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RD.hF[cur]);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RD.mF);
+      gl.blitFramebuffer(0, 0, ow, oh, 0, 0, ow, oh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      target(RD.mF);
+    }
     /* пыль, брызги, стекло */
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     for (const f of HOOK.blend) f(dt);
     bind(UNIT.uDp, null);
-    gl.enable(gl.DEPTH_TEST);
-    target(RD.gF);
+    target(RD.mF);
     for (const f of HOOK.glass) f(dt);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
@@ -7503,10 +7659,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     p = progFinish(PROGS.down);
     gl.useProgram(p.h);
     let src = RD.mT,
-      sw = w,
-      sh = h;
+      sw = ow,
+      sh = oh;
     RD.bT.forEach((t, i) => {
-      target(RD.bF[i]);
+      over(RD.bF[i]);
       bind(UNIT.uT0, src);
       u2(p, 'uPx', 1 / sw, 1 / sh);
       u1(p, 'uK', i ? 0 : 24);
@@ -7536,11 +7692,11 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     bind(UNIT.uT1, RD.bT[0]);
     bind(UNIT.uT2, RD.eT[RD.eI]);
     gradeUni(p);
-    u2(p, 'uPx', 1 / w, 1 / h);
+    u2(p, 'uPx', 1 / ow, 1 / oh);
     u4(p, 'uG', RD.exp, 0.055, RD.vig ?? lerp(0.62, 0.34, ENV.day), 0.55);
     u1(p, 'uNt', 1 - ENV.day);
     u1(p, 'uFr', RD.frame);
-    u1(p, 'uAsp', w / h);
+    u1(p, 'uAsp', ow / oh);
     u1(p, 'uFade', RD.fade);
     tri();
     RD.PVP.set(RD.VP);
@@ -7562,7 +7718,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       i = RD.eI ^ 1,
       a = (k, m) => (RD.first ? 1 : max(1 - exp(-dt * k), m));
     RD.su = [x, y, RD.w / RD.h, vis];
-    target(RD.eF[i]);
+    over(RD.eF[i]);
     gl.useProgram(p.h);
     bind(UNIT.uT0, RD.eT[RD.eI]);
     bind(UNIT.uT1, RD.bT[min(3, RD.bT.length - 1)]);
@@ -7615,12 +7771,21 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
      рисуется долями по кадру: parts кадров из every. Машина каждый кадр ложится поверх готовой копии. o — середина карты,
      d — её солнце, z — глубина, v — ход камеры за кадр, k — кадр внутри круга, ok — готовой копии можно верить,
      bad — видеокарта не умеет копировать глубину: лес рисуется прямо в карту каждый кадр */
-  const SNEAR = { t: [], f: [], VP: [M4.id(), M4.id()], o: [], d: [], z: [0, 0], p: [0, 0, 0], v: [0, 0], i: 0, k: 0, ok: false, bad: null };
+  const SNEAR = { t: [], f: [], VP: [M4.id(), M4.id()], o: [], d: [], z: [0, 0], p: [0, 0, 0], v: [0, 0], i: 0, k: 0, ok: false, bad: null, at: -1, r: null };
+  /* квадрат карты, куда машина целиком попадает со своей тенью: её середина и 2,8 м во все стороны */
+  function carRect(m, s, r) {
+    const o = M4.pt(RD.carM, 0, 0.7, 0),
+      n = (2.8 / r) * 0.5 * s,
+      q = i => (m[i] * o[0] + m[4 + i] * o[1] + m[8 + i] * o[2] + m[12 + i]) * 0.5 * s + 0.5 * s,
+      a = [q(0) - n, q(1) - n].map(v => clamp(floor(v), 0, s)),
+      b = [q(0) + n, q(1) + n].map(v => clamp(ceil(v), 0, s));
+    return [a[0], a[1], b[0] - a[0], b[1] - a[1]];
+  }
   const SCAS = [
     [{ r: 30, near: 0, small: 0, every: 4, parts: 1 }],
     [
-      { r: 11, near: 16, small: 14, every: 4, parts: 2 },
-      { r: 62, n: 52, near: 0, small: 0, every: 4 },
+      { r: 11, near: 16, small: 14, every: 6, parts: 3 },
+      { r: 62, n: 52, near: 0, small: 0, every: 6 },
     ],
     [
       { r: 10, near: 20, small: 18, every: 4, parts: 2 },
@@ -7681,6 +7846,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     RD.sunSh = S.n > 0 && Q.ss > 0 && max(L[0], L[1], L[2]) > 0.012;
     if (!RD.sunSh) {
       N.ok = false;
+      N.r = null;
       return;
     }
     const x = vnorm(vcross([0, 1, 0], D)),
@@ -7723,7 +7889,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         drawImp(use(progFinish(PROGS.dimp), m, o), vadd(o, vmul(D, 1e4)));
         if (i < 2) {
           use(progFinish(PROGS.dstdi), m, o);
-          for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
+          drawProps();
         }
       };
     laneSet();
@@ -7740,6 +7906,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     /* больше четырёх метров за кадр — камеру переставили, а не разогнали */
     N.v = [C.p[0] - N.p[0], C.p[2] - N.p[2]];
     if (hypot(...N.v) > 4) N.v = [0, 0];
+    /* готовая копия только что сменилась */
+    let step0 = false;
     if (step) {
       const j = N.i ^ 1;
       if (all || !N.k) {
@@ -7750,7 +7918,10 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       target(N.bad ? S.f[0] : N.f[j]);
       if (all || !N.k) gl.clear(gl.DEPTH_BUFFER_BIT);
       forest(N.VP[j], c.r, N.o[j], 0, all ? 0 : N.k, all ? 1 : c.parts);
-      if (all || N.k === c.parts - 1) N.i = j;
+      if (all || N.k === c.parts - 1) {
+        N.i = j;
+        step0 = true;
+      }
     }
     N.k = (all ? c.parts : N.k + 1) % every;
     N.p = [...C.p];
@@ -7765,11 +7936,20 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         if (N.bad === null) gl.getError();
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, N.f[N.i]);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.f[0]);
-        gl.blitFramebuffer(0, 0, s, s, 0, 0, s, s, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        /* копия леса та же, что в прошлом кадре, — стереть надо только прежнюю тень машины. От битой машины летят куски, их так не поймать */
+        const [x, y, w, h] = N.at === N.i && !step0 && N.r ? N.r : [0, 0, s, s];
+        if (w && h) gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
         if (N.bad === null) N.bad = gl.getError() !== 0;
       }
+      N.at = N.i;
+      N.r = DM.on || JUNK.length || N.bad ? null : carRect(m, s, c.r);
       target(S.f[0]);
+      if (N.r) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(...N.r);
+      }
       for (const g of HOOK.shadow) g(m, N.o[N.i]);
+      gl.disable(gl.SCISSOR_TEST);
     }
     /* дальние карты — в кадры, свободные от ближней */
     let busy = step;
@@ -7852,22 +8032,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     u1(p, 'uMask', 0);
     u1(p, 'uMud', 0);
     u1(p, 'uEm', 26);
-    if (full) for (const k in PROPS) if (PROPS[k].inst.n) drawM(PROPS[k], PROPS[k].inst.n);
-    gl.enable(gl.CULL_FACE);
-    p = use(progFinish(PROGS.ground), VP, eye);
-    u1(p, 'uWt', full && RD.wat ? 1 : 0);
-    /* дорога рисуется туда, куда смотрит камера: в обратную сторону хватает 75 м, поперёк нужны оба конца */
-    const nr = nearest(eye[0], eye[2], GN),
-      psi = TR.psi[nr.i],
-      fw = full ? CAM.f[0] * sin(psi) - CAM.f[2] * cos(psi) : 1,
-      far = Q.view + 20;
-    drawRoad(nr.s - (fw > 0.35 ? 75 : far), nr.s + (fw < -0.35 ? 75 : far));
-    for (const c of cells)
-      if (c.d < Q.view) {
-        gl.bindVertexArray(c.vao);
-        gl.drawElements(gl.TRIANGLES, WORLD.tileN, gl.UNSIGNED_SHORT, 0);
-      }
-    gl.disable(gl.CULL_FACE);
+    if (full) drawProps();
+    /* сначала то, что стоит на земле, потом сама земля: её точка самая дорогая в кадре, и под деревьями и травой её считать незачем */
     if (full) {
       p = use(progFinish(PROGS.veg), VP, eye);
       u4(p, 'uLk', RD.carP[0], RD.carP[1] + 0.7, RD.carP[2], LOOK.see);
@@ -7884,6 +8050,21 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     bind(UNIT.uT1, IMP.n);
     p = use(progFinish(PROGS.imp), VP, eye);
     drawImp(p, eye);
+    gl.enable(gl.CULL_FACE);
+    p = use(progFinish(PROGS.ground), VP, eye);
+    u1(p, 'uWt', full && RD.wat ? 1 : 0);
+    /* дорога рисуется туда, куда смотрит камера: в обратную сторону хватает 75 м, поперёк нужны оба конца */
+    const nr = nearest(eye[0], eye[2], GN),
+      psi = TR.psi[nr.i],
+      fw = full ? CAM.f[0] * sin(psi) - CAM.f[2] * cos(psi) : 1,
+      far = Q.view + 20;
+    drawRoad(nr.s - (fw > 0.35 ? 75 : far), nr.s + (fw < -0.35 ? 75 : far));
+    for (const c of cells)
+      if (c.d < Q.view) {
+        gl.bindVertexArray(c.vao);
+        gl.drawElements(gl.TRIANGLES, WORLD.tileN, gl.UNSIGNED_SHORT, 0);
+      }
+    gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
     p = use(progFinish(PROGS.sky), VP, eye);
     um(p, 'uIVP', full ? RD.IVP : RD.IVPm);
@@ -7912,6 +8093,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     RD.shOn = false;
     fillInstances(MVIS, e, 6, 0, 110, false, cull(MVP, e, 110, MVIS));
     scene(RD.mirF, MVP, e, MVIS, { ...Q, view: 110 }, false);
+    done();
   }
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -8405,8 +8587,14 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
   }
   /* кусок грубой сетки для тени */
   const shadePart = r => gl.drawElements(gl.TRIANGLES, r[1], gl.UNSIGNED_SHORT, r[0] * 2);
-  /* облегчённая модель — для низкого качества и когда кадр не успевает и разрешение уже заметно снижено: на такой чёткости разницы между моделями не видно, зато дольше остаются тени и трава */
-  const carLod = () => CARG.lod[RD.q > 0 && PERF.lv === 0 && RD.dyn > 0.7 ? 0 : 1];
+  /* Полная модель нужна на большом экране и вплотную к камере. На телефоне и издали её не отличить от облегчённой, а треугольников в ней в два с лишним раза больше.
+     Граница — 200 точек картинки на метр: тогда разница между моделями уже меньше точки */
+  const carLod = () => {
+    const c = CAM.p,
+      m = RD.carM,
+      k = RD.oh / (2 * tan(CAM.fov / 2) * hypot(c[0] - m[12], c[1] - m[13], c[2] - m[14]));
+    return CARG.lod[RD.q > 0 && PERF.lv === 0 && k > 200 ? 0 : 1];
+  };
   async function buildCar(q) {
     /* раскраска в полный размер занимает в видеопамяти около 85 МБ, поэтому на телефонах, где памяти мало, она вдвое мельче */
     const half = q < 1 || (navigator.deviceMemory || 8) < 6 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096;
@@ -9240,14 +9428,18 @@ void main(){
   }
 
   /* ── Приборный экран ── */
-  const DSP = { g: null, t: null, k: '' };
-  function drawDisplay(rpm, gear, kmh, delta, warn) {
-    const G = DSP.g || (DSP.g = canvas(512, 296)),
-      key = [(rpm / 40) | 0, gear, kmh, delta, warn].join();
-    if (key === DSP.k) return;
-    DSP.k = key;
-    const g = G;
-    g.setTransform(1, 0, 0, 1, 0, 0);
+  /* off и on — неподвижная часть с погасшей и с горящей дугой, n — делений на дуге; up — текстура для салона отстала от рисунка */
+  const DSP = { g: null, t: null, k: '', up: true, off: null, on: null, n: 58 };
+  const dspT = (g, s, x, y, px, w = 700, al = 'center', c = '#eef1f8') => {
+    g.font = `${w} ${px}px "Arial","Helvetica Neue",sans-serif`;
+    g.textAlign = al;
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = c;
+    g.fillText(s, x, y);
+  };
+  function dspBase(on) {
+    const g = canvas(512, 296),
+      T = (...a) => dspT(g, ...a);
     const b = g.createLinearGradient(0, 0, 0, 296);
     b.addColorStop(0, '#0b1020');
     b.addColorStop(0.5, '#0d1328');
@@ -9255,13 +9447,6 @@ void main(){
     g.fillStyle = b;
     g.fillRect(0, 0, 512, 296);
     g.setTransform(0.713, 0, 0, 0.713, -430 * 0.713, -45 * 0.713);
-    const T = (s, x, y, px, w = 700, al = 'center', c = '#eef1f8') => {
-      g.font = `${w} ${px}px "Arial","Helvetica Neue",sans-serif`;
-      g.textAlign = al;
-      g.textBaseline = 'alphabetic';
-      g.fillStyle = c;
-      g.fillText(s, x, y);
-    };
     /* дуга оборотов: верхняя и нижняя кромки сняты с образца */
     const up = [
         [450, 200],
@@ -9283,15 +9468,13 @@ void main(){
         [1030, 160],
         [1123, 175],
       ],
-      N = 58,
-      lit = clamp((rpm - 600) / 6900, 0, 1);
+      N = DSP.n;
     for (let i = 0; i < N; i++) {
       const t = i / N,
         x = lerp(450, 1123, t),
         x2 = lerp(450, 1123, (i + 0.8) / N),
         h = x < 780 ? lerp(118, 56, sat((x - 450) / 330)) : 52,
-        red = x > 922,
-        on = t < lit;
+        red = x > 922;
       g.fillStyle = red ? (on ? '#e01f28' : '#3a0d12') : on ? `hsl(${h},92%,${x < 620 ? 47 : 50}%)` : `hsl(${h},60%,13%)`;
       g.beginPath();
       g.moveTo(x, LUTS(up, x));
@@ -9315,17 +9498,42 @@ void main(){
       const x = lerp(462, 1112, i / 7);
       T(i + '', x, LUTS(up, x) - 18, 17, 700, 'center', '#cfd5e2');
     }
+    T('км/ч', 520, 424, 42, 600);
+    return g.canvas;
+  }
+  /* рисует экран, если на нём что-то изменилось */
+  function drawDisplay(rpm, gear, kmh, delta, warn) {
+    const D = DSP,
+      g = (D.g ||= canvas(512, 296)),
+      T = (...a) => dspT(g, ...a),
+      key = [(rpm / 40) | 0, gear, kmh, delta, warn].join();
+    if (key === D.k) return;
+    D.k = key;
+    D.up = true;
+    D.off ||= dspBase(false);
+    D.on ||= dspBase(true);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(D.off, 0, 0);
+    /* горящая часть дуги обрезана по щели между делениями */
+    const n = ceil(clamp((rpm - 600) / 6900, 0, 1) * D.n),
+      w = Math.round((lerp(450, 1123, (n - 0.1) / D.n) - 430) * 0.713);
+    if (n) g.drawImage(D.on, 0, 0, w, 296, 0, 0, w, 296);
+    g.setTransform(0.713, 0, 0, 0.713, -430 * 0.713, -45 * 0.713);
     T(rpm + '', 887, 226, 62);
     T(gear, 778, 418, 232, 700, 'center', gear === 'R' ? '#ffb02e' : '#eef1f8');
     T(kmh + '', 522, 373, 80);
-    T('км/ч', 520, 424, 42, 600);
     T(delta, 1043, 394, 70, 700, 'center', delta[0] === '+' ? '#eef1f8' : '#7df08a');
     if (warn) {
       const bad = warn[0] === '!';
       T(bad ? warn.slice(1) : warn, 1043, 290, warn.length > 7 ? 35 : 40, 800, 'center', bad ? '#ff5a45' : '#ffcf3a');
     }
-    if (!DSP.t) DSP.t = texCanvas(g.canvas, { an: 4 });
-    else upCanvas(DSP.t, g.canvas);
+  }
+  /* в видеопамять рисунок уходит, только когда камера в салоне */
+  function dspSend() {
+    if (!DSP.up) return;
+    DSP.up = false;
+    if (!DSP.t) DSP.t = texCanvas(DSP.g.canvas, { an: 4 });
+    else upCanvas(DSP.t, DSP.g.canvas);
   }
 
   /* ── Сборка салона ── */
@@ -11601,8 +11809,8 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
   /* кадр до стекла: точная копия — её искажает плёнка — и уменьшенная с уровнями, её видно в каплях */
   function glassScene() {
     const G = GLS,
-      w = RD.w,
-      h = RD.h;
+      w = RD.ow,
+      h = RD.oh;
     if (!G.cp || G.cp.w !== w || G.cp.h !== h) {
       for (const t of [G.cp, G.sc]) if (t) gl.deleteTexture(t);
       for (const f of [G.cf, G.sf]) if (f) gl.deleteFramebuffer(f);
@@ -11615,7 +11823,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, G.cf);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.disable(gl.BLEND);
-    target(G.sf);
+    over(G.sf);
     const p = progFinish(PROGS.gscn);
     gl.useProgram(p.h);
     bind(UNIT.uT0, G.cp);
@@ -11624,7 +11832,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     tri();
     bind(UNIT.uT3, G.sc);
     gl.generateMipmap(gl.TEXTURE_2D);
-    target(RD.gF);
+    target(RD.mF);
   }
   function drawGlass() {
     if (CARS.view !== 1) return;
@@ -11640,7 +11848,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
     bind(UNIT.uT1, G.dyn);
     bind(UNIT.uT2, RD.hT[RD.hist]);
     um(p, 'uM', RD.carM);
-    u2(p, 'uPx', 1 / RD.w, 1 / RD.h);
+    u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
     u2(p, 'uTx', 1 / G.base.w, 1 / G.base.h);
     const wl = winLight(0, -1),
       lk = (n, k) => CKS[n].map((c, i) => lerp(c * RD.lampOn, wl[i] * k * [1.12, 0.98, 0.84][i], ENV.day));
@@ -11752,6 +11960,7 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
   }
   function cabSun() {
     if (CARS.view !== 1) return;
+    dspSend();
     cabPose();
     const S = CSUN,
       D = RD.sunD,
@@ -14705,10 +14914,10 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       T = 0.027,
       ex = 2 * tan(CAM.fov / 2),
       set = p => {
-        u2(p, 'uPx', 1 / RD.w, 1 / RD.h);
+        u2(p, 'uPx', 1 / RD.ow, 1 / RD.oh);
         u2(p, 'uNF', CAM.near, 700);
         u4(p, 'uRw', W.s[0], W.s[1], wx, wz);
-        u4(p, 'uRq', ex / RD.h, T, k, l * T * 1.5);
+        u4(p, 'uRq', ex / RD.oh, T, k, l * T * 1.5);
         return p;
       };
     R.s = (R.s + l * dt) % 60000;
@@ -14816,8 +15025,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         n++;
       }
     }
-    const w = RD.w,
-      h = RD.h,
+    const w = RD.ow,
+      h = RD.oh,
       r = vnorm(vcross(CAM.f, CAM.u)),
       u = vcross(r, CAM.f);
     bind(UNIT.uDp, RD.dT);
@@ -15175,6 +15384,9 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       tod: 'sunset',
       wx: 'mix',
       flow: 1,
+      /* размытие в движении: 0 нет, 1 слабое, 2 сильное */
+      mb: 1,
+      fps: 0,
     },
     store.get('set', {}),
   );
@@ -19695,7 +19907,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   }
   /* live — идёт заезд, menu — открыто меню: в нём слышны только погода и лес */
   function audioUpdate(dt, live, menu) {
-    audioBake(live ? 1.6 : 3);
+    /* отстающему кадру помогаем: заготовки считаются вдвое медленнее */
+    audioBake(live ? (PERF.fps > 56 ? 1.6 : 0.8) : 3);
     if (!AU.on) return;
     const C = CAR,
       c = AU.c,
@@ -20911,20 +21124,34 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       `<span>${n[0]?.toUpperCase() || ''}${n.slice(1)}. ${a === b ? a : `Старт в ${a}, финиш в ${b}`}. Дорога ${rd === 'wet' ? 'мокрая' : 'сухая'}.</span>`;
   }
   const GC = $('gauge').getContext('2d');
+  /* Страницу трогаем, только когда значение новое: любая запись заставляет браузер заново раскладывать и рисовать надписи поверх игры.
+     Ширину помним: спрашивать её после записи — значит пересчитать страницу прямо посреди кадра */
+  const setT = (e, v) => e.textContent !== v && (e.textContent = v),
+    setX = (e, v) => e._x !== v && (e.style.transform = e._x = v),
+    WIDE = new Map(),
+    WATCH = new ResizeObserver(L => L.forEach(({ target: e }) => WIDE.set(e, e.clientWidth)));
+  function wide(e) {
+    if (!WIDE.has(e)) {
+      WIDE.set(e, e.clientWidth);
+      WATCH.observe(e);
+    }
+    return WIDE.get(e);
+  }
   function hud(dt, I) {
     const G = GAME,
       C = CAR;
-    $('time').textContent = fmt(G.t);
     damageHud(dt);
-    if (G.pen) $('pen').textContent = 'штраф ' + G.pen + ' с';
-    $('prog').firstChild.style.transform = `scaleX(${sat((C.s - TR.start) / (TR.finish - TR.start)).toFixed(4)})`;
-    $('tilt').firstChild.style.transform = `translateX(${((I.steer * $('tilt').clientWidth) / 2).toFixed(1)}px)`;
+    setX($('tilt').firstChild, `translateX(${((I.steer * wide($('tilt'))) / 2).toFixed(1)}px)`);
     G.dsp -= dt;
     if (G.dsp <= 0) {
       G.dsp = 0.05;
+      setT($('time'), fmt(G.t));
+      if (G.pen) setT($('pen'), 'штраф ' + G.pen + ' с');
+      setX($('prog').firstChild, `scaleX(${sat((C.s - TR.start) / (TR.finish - TR.start)).toFixed(3)})`);
       hudCond();
       dash();
-      if (!SET.view) {
+      if (!SET.view && GC.k !== DSP.k) {
+        GC.k = DSP.k;
         GC.drawImage(DSP.g.canvas, 0, 0);
       }
     }
@@ -20943,13 +21170,15 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         const e = $(id);
         if (e._v !== v) {
           e._v = v;
-          e.querySelector('.fill').style.transform = `scaleY(${v.toFixed(3)})`;
-          e.querySelector('em').textContent = Math.round(v * 100);
+          setX(e.querySelector('.fill'), `scaleY(${v.toFixed(2)})`);
+          setT(e.querySelector('em'), Math.round(v * 100) + '');
         }
       }
     if (TOUCH)
-      $('knob').style.transform =
-        `translateX(${(PAD.steer * ($('knob').parentNode.clientWidth / 2 - 30)).toFixed(1)}px) rotate(${(PAD.steer * 90).toFixed(0)}deg)`;
+      setX(
+        $('knob'),
+        `translateX(${(PAD.steer * (wide($('knob').parentNode) / 2 - 30)).toFixed(1)}px) rotate(${(PAD.steer * 90).toFixed(0)}deg)`,
+      );
   }
   const dash = () => {
     const C = CAR,
@@ -21726,64 +21955,143 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     if (/nvidia|geforce|radeon|apple m\d|apple gpu|arc\b/i.test(r)) return MOBILE ? 1 : 2;
     return MOBILE ? 0 : 1;
   }
-  /* время кадра → масштаб разрешения; если его мало, упрощается и сцена */
-  const PERF = { n: 0, sum: 0, good: 0, cap: 1, ct: 0, lv: 0, t: 0, fps: 60, a0: 0, locked: false };
-  function perfTick(ms, now) {
+  /* ── Подстройка под скорость телефона ──
+     Цель T — ровные 60 кадров в секунду, а если телефон их не тянет — ровные 30: скачки между 35 и 55 глаз видит как рывки.
+     Рычаги по порядку: чёткость мира RD.dyn (картинка остаётся прежнего размера), затем дальность и густота мелочей lv.
+     Чёткость опускается, только пока это ускоряет кадр: если не помогло или занят процессор, дело не в точках, и она возвращается.
+     a0, top — время кадра и чёткость в начале спада; cap, ct, wait — чёткость, которую не потянули, когда и на сколько о ней забыть;
+     px — до какого времени чёткость не трогать; idle — сколько кадров из тридцати видеокарта успела и не успела за полсрока */
+  const PERF = { T: 16.7, n: 0, sum: 0, big: 0, js: 0, good: 0, cap: 1, ct: 0, wait: 45e3, lv: 0, lt: 0, px: 0, t: 0, a0: 0, top: 1, fps: 60, st: '', Q: null, sync: null, idle: [0, 0], trial: 0, next: 0 };
+  const DYN0 = 0.7;
+  function lever(n) {
+    const Q = QS[RD.q],
+      q = (PERF.Q ||= { ...Q });
+    Object.assign(Q, q);
+    if (n) {
+      Q.grass *= 0.7;
+      Q.near *= 0.75;
+      Q.view *= 0.8;
+      Q.far *= 0.7;
+      Q.small *= 0.7;
+      Q.mir = 0;
+      /* зеркало гаснет, а не застывает */ target(RD.mirF);
+      gl.clearColor(0.004, 0.004, 0.005, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    if (n > 1) {
+      Q.sh = 0;
+      Q.grass *= 0.8;
+    }
+    PERF.lv = n;
+  }
+  /* начинаем с того, на чём остановились в прошлый раз: первые секунды не уходят на поиск */
+  function perfLoad() {
+    const M = store.get('perf', null);
+    if (!M || M.q !== RD.q || !(Date.now() - M.at < 6e8)) {
+      if (MOBILE) RD.dyn = 0.85;
+      return;
+    }
+    RD.dyn = clamp(+M.d || 1, DYN0, 1);
+    PERF.T = M.half ? 33.3 : 16.7;
+    if (M.lv > 0) lever(min(2, M.lv));
+  }
+  /* успела ли видеокарта закончить кадр к середине срока: значит, она потянет и шестьдесят */
+  function perfPoll() {
+    const P = PERF;
+    P.idle[gl.getSyncParameter(P.sync, gl.SYNC_STATUS) === gl.SIGNALED ? 0 : 1]++;
+    gl.deleteSync(P.sync);
+    P.sync = null;
+  }
+  function perfTick(ms, now, js) {
+    const P = PERF;
     if (ms > 400) return;
-    PERF.sum += ms;
-    if (++PERF.n < 40) return;
-    const a = PERF.sum / PERF.n;
-    PERF.n = PERF.sum = 0;
-    PERF.fps = 1000 / a;
-    if (now < PERF.t) return;
+    /* другой экран игры — другая нагрузка: старые замеры не годятся */
+    if (P.st !== GAME.state) {
+      P.st = GAME.state;
+      P.n = P.sum = P.js = P.big = P.a0 = P.good = 0;
+      P.t = max(P.t, now + 800);
+    }
+    P.sum += ms;
+    P.big = max(P.big, ms);
+    P.js += js;
+    if (++P.n < 40 && (P.sum < 900 || P.n < 12)) return;
+    /* самый долгий кадр не в счёт: одиночная заминка — не повод снижать чёткость */
+    const a = (P.sum - P.big) / (P.n - 1),
+      j = P.js / P.n,
+      half = P.T > 20;
+    P.n = P.sum = P.js = P.big = 0;
+    P.fps = 1000 / a;
+    setT($('fps'), SET.fps ? `${Math.round(P.fps)} кадров/с, процессор ${j.toFixed(1).replace('.', ',')} мс, чёткость ${Math.round(RD.dyn * 100)} %` : '');
+    if (now < P.t) return;
+    const was = [RD.dyn, P.lv, P.T].join();
     let d = RD.dyn;
-    /* в режиме экономии система сама держит 30 кадров: снижать чёткость тогда бесполезно */
-    if (PERF.locked) {
-      if (a < 36) return;
-      PERF.locked = false;
-    }
-    if (a > 20.5) {
-      if (!PERF.a0) PERF.a0 = a;
-      PERF.good = 0;
-      if (d > 0.56) {
-        PERF.cap = d * 0.97;
-        PERF.ct = now;
-        d = max(0.55, d * clamp(17.5 / a, 0.74, 0.93));
-      } else if (abs(a - 33.3) < 1.5 && abs(PERF.a0 - 33.3) < 1.5) {
-        PERF.locked = true;
-        d = 0.85;
-      } else if (PERF.lv < 2) {
-        const Q = QS[RD.q];
-        if (++PERF.lv === 1) {
-          Q.grass *= 0.7;
-          Q.near *= 0.75;
-          Q.view *= 0.8;
-          Q.far *= 0.7;
-          Q.small *= 0.7;
-          Q.mir = 0;
-          /* зеркало гаснет, а не застывает */ target(RD.mirF);
-          gl.clearColor(0.004, 0.004, 0.005, 0);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-        } else {
-          Q.sh = 0;
-          Q.grass *= 0.8;
-        }
-        PERF.t = now + 2600;
+    if (a > P.T * 1.08) {
+      P.good = 0;
+      if (!P.a0) {
+        P.a0 = a;
+        P.top = d;
       }
-    } else if (a < 17.4) {
-      PERF.a0 = 0;
-      if (++PERF.good > 4 && d < 1) {
-        PERF.good = 0;
+      if (P.trial && now < P.trial) {
+        /* проба шестидесяти не удалась: назад к тридцати и не повторять пять минут */
+        P.T = 33.3;
+        P.trial = P.a0 = 0;
+        P.next = now + 3e5;
+      } else if (d > DYN0 && now > P.px && j < P.T * 0.8) {
+        P.cap = d * 0.97;
+        P.ct = now;
+        d = max(DYN0, d * clamp((P.T * 1.05) / a, 0.76, 0.93));
+      } else {
+        if (P.lv > 1) P.px = 0;
+        else if (d < P.top && a > P.a0 * 0.92) {
+          d = P.top;
+          P.px = now + 6e4;
+        }
+        /* ровно 33 мс, что ни делай, — это сама система бережёт батарею */
+        if (!half && ((P.lv > 1 && a > 23.5) || (abs(a - 33.3) < 1.5 && abs(P.a0 - 33.3) < 1.5))) {
+          P.T = 33.3;
+          P.next = now + 6e4;
+          P.wait = 45e3;
+          P.cap = 1;
+          if (P.lv) lever(0);
+          d = max(d, 0.85);
+        } else if (P.lv < 2) {
+          lever(P.lv + 1);
+          P.lt = now + 12e4;
+        }
+        P.a0 = 0;
+      }
+    } else if (a < P.T * 1.045) {
+      P.a0 = 0;
+      if (++P.good > 4) {
         const k = min(1, d * 1.07);
-        /* к размеру, который не потянули, возвращаемся не раньше чем через 45 с */ if (k < PERF.cap || now - PERF.ct > 45000) {
-          d = k;
-          PERF.cap = max(PERF.cap, k);
+        if (d < 1) {
+          /* к чёткости, которую не потянули, возвращаемся не сразу, и с каждым разом всё реже */
+          if (k < P.cap || now - P.ct > P.wait) {
+            if (k >= P.cap) P.wait = min(P.wait * 2, 4e5);
+            d = k;
+            P.cap = max(P.cap, k);
+            P.good = 0;
+          }
+        } else if (P.lv) {
+          if (P.good > 20 && now > P.lt) {
+            lever(P.lv - 1);
+            P.lt = now + 24e4;
+            P.good = 0;
+          }
+        } else if (half && P.good > 8 && now > P.next) {
+          if (P.idle[0] > 60 && P.idle[1] < P.idle[0] * 0.05) {
+            P.T = 16.7;
+            P.trial = now + 2e4;
+          }
+          P.idle = [0, 0];
+          P.good = 0;
         }
       }
     }
-    if (abs(d - RD.dyn) > 0.005) {
-      RD.dyn = d;
-      PERF.t = now + 2600;
+    if (abs(d - RD.dyn) > 0.005) RD.dyn = d;
+    if ([RD.dyn, P.lv, P.T].join() !== was) {
+      P.t = now + 1600;
+      store.set('perf', { q: RD.q, d: +RD.dyn.toFixed(3), lv: P.lv, half: P.T > 20, at: Date.now() });
     }
   }
   let lastT = 0,
@@ -21799,8 +22107,15 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   });
   function frame(now) {
     requestAnimationFrame(frame);
-    const ms = now - lastT;
-    if (MOBILE && ms < 10) return;
+    const ms = now - lastT,
+      half = PERF.T > 20;
+    if (half && PERF.sync && ms > 10 && ms < 18) perfPoll();
+    /* на частом экране и при ровных тридцати лишние кадры пропускаем */
+    if ((MOBILE || half) && ms < PERF.T - 6.7) {
+      /* пропущенный кадр — свободное время процессора: в нём досчитываются звуки погоды */
+      if (half && ms > 10) audioBake(4);
+      return;
+    }
     lastT = now;
     if (!(ms > 0)) return;
     const dt = min(ms / 1000, 1 / 14),
@@ -21828,11 +22143,16 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       }
       return;
     }
+    const t0 = performance.now();
     resize();
     gameStep(dt);
     renderFrame(dt);
     audioUpdate(dt, s === 'count' || s === 'race' || s === 'fin', s === 'menu');
-    perfTick(ms, now);
+    if (half) {
+      gl.deleteSync(PERF.sync);
+      PERF.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+    perfTick(ms, now, performance.now() - t0);
   }
   async function boot() {
     cv.addEventListener('webglcontextlost', e => {
@@ -21874,6 +22194,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     if (SET.steer === 'tilt' && !TOUCH) SET.steer = 'keys';
     else if (TOUCH && SET.steer === 'keys') SET.steer = 'tilt';
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) VIEW.shake = 0.3;
+    perfLoad();
     resize(true);
     bindUi();
     /* пробные кадры из кабины и сзади, на целой машине и на битой: драйвер дособирает программы до старта, а не в первом повороте */
@@ -21994,6 +22315,8 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     TILT,
     KB,
     PERF,
+    perfTick,
+    lever,
     NOTES,
     noteIcon,
     beginRace,
