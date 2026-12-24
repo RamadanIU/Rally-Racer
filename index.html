@@ -4543,7 +4543,7 @@ uniform highp sampler2DShadow uSh;uniform sampler2D uCk,uNz,uSky;
    uCs — тень облаков: сдвиг, порог, сила. uWx: сырость, дождь, ветер, вода в лужах */
 /* uFogN — обратное расстояние, где кончается видимость; uAir: доля сияния солнца в самой дымке, роса, прохлада дымки в тени */
 uniform vec3 uSkyA,uGndA,uFogC,uAm[4],uSunD,uSunC,uWood;uniform float uFogD,uFogN;uniform vec4 uFg,uCs,uWx;uniform vec3 uAir;
-/* uFo — заготовка тени леса (раздел 11): R — где на луче солнца стоит ближайшее к нему дерево, G — насколько оно плотное;
+/* uFo — заготовка тени леса (раздел 11): R — где на луче солнца стоит ближайшее к нему дерево, G — насколько оно плотное, B — есть ли оно;
    uFm — из мира в неё, uFz — глубина заготовки, м, и есть ли она */
 uniform highp sampler2D uFo;uniform mat4 uFm;uniform vec2 uFz;
 #ifdef CARSH
@@ -4571,9 +4571,11 @@ vec3 gS;
 /* сколько солнца там, куда заготовка не достаёт */
 float gSf=.5;
 float day(){return clamp((1.-uFg.w)*1.539,0.,1.);}
-/* солнце сквозь лес: одна проба на точку. o — её сдвиг, точки заготовки. У дерева тень набирается за три метра по лучу: солнечный бок светлый, задний тёмный */
+/* Солнце сквозь лес. o — сдвиг двух проб в стороны от точки, доли заготовки: так на дороге не видно её клеток, 0 — проба одна. У края дерева
+   глубина смешана с пустотой, доля дерева t.b возвращает её обратно. У дерева тень набирается за три метра по лучу: солнечный бок светлый, задний тёмный */
 float woods(vec3 P,vec2 o){if(uFz.y<.5)return .62;vec3 q=(uFm*vec4(P,1.)).xyz;float e=max(abs(q.x-.5),abs(q.y-.5));if(e>.49)return gSf;
- vec2 t=textureLod(uFo,q.xy+o/vec2(textureSize(uFo,0)),0.).rg;return mix(1.-t.g*smoothstep(0.,3.,(t.r+q.z-1.)*uFz.x),gSf,smoothstep(.38,.485,e));}
+ vec3 t=textureLod(uFo,q.xy+o,0.).rgb;if(o.x!=0.)t=.5*(t+textureLod(uFo,q.xy-o,0.).rgb);if(t.b<.004)t.b=1.;
+ return mix(1.-t.g*smoothstep(0.,3.,(t.r/t.b+q.z-1.)*uFz.x),gSf,smoothstep(.38,.485,e));}
 float sunTap(vec3 P){return woods(P,vec2(0.));}
 #ifdef CARSH
 float carSh(vec3 P,vec3 N,float a){if(uSk.x<=0.)return 1.;vec3 t=(uSM*vec4(P+(N*.9+uSunD*.7)*uSk.y*1.6,1.)).xyz;if(max(abs(t.x-.5),abs(t.y-.5))>.49||t.z<0.||t.z>1.)return 1.;
@@ -4589,7 +4591,7 @@ float sunMap(vec3 P,vec3 N){
 #ifdef SUNV
  return woods(P,vec2(0.));
 #else
- float a=ign(gl_FragCoord.xy+uFr*5.588)*6.283,s=woods(P,vec2(cos(a),sin(a))*.8);
+ float a=ign(gl_FragCoord.xy+uFr*5.588)*6.283,s=woods(P,vec2(cos(a),sin(a))*.8/vec2(textureSize(uFo,0)));
 #ifdef CARSH
  if(s>.01)s*=carSh(P,N,a);
 #endif
@@ -5332,7 +5334,7 @@ void main(){vec4 f=uIVP*vec4(v*2.-1.,1.,1.);vec3 d=normalize(f.xyz/f.w-uEye);flo
  c=mix(c,mix(wd*.6,fk*.75,1.-exp(-350.*uFogD)),smoothstep(.05,-.06,y));c=mix(fk,c,exp(-uDsc.z/max(y+.05,.05)));o=vec4(c,0.);}`;
   /* ── Тени: только глубина ── */
   const FS_DEPTH_IMP = `in vec3 P,Rt,Fw;in vec2 uv;flat in float fd,tn,mr,am;uniform sampler2D uT0;void main(){if(texture(uT0,uv).a<.4)discard;}`;
-  const FS_FLAT = `in vec2 uv;uniform sampler2D uT0;out vec4 o;void main(){float a=texture(uT0,uv).a;if(a<.22)discard;o=vec4(1.-gl_FragCoord.z,smoothstep(.15,.6,a),0.,0.);}`;
+  const FS_FLAT = `in vec2 uv;uniform sampler2D uT0;out vec4 o;void main(){float a=texture(uT0,uv).a;if(a<.22)discard;o=vec4(1.-gl_FragCoord.z,smoothstep(.15,.6,a),1.,0.);}`;
   const FS_DEPTH = `void main(){}`;
   /* ── Предметы: знаки, камни, брёвна, детали машины ── */
   const VS_STD = `in vec3 aP;in vec3 aN;in vec2 aU;in vec4 aC,aX,aK;
@@ -6995,7 +6997,8 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     prog('stdi', VS_STD, FS_STD, car + 'INST');
     prog('car', VS_STD, FS_CAR, car + low);
     prog('card', VS_STD, FS_CAR, car + low + 'DMG');
-    prog('ck', VS_STD, FS_CK, sh + (q ? 'KSH' : low));
+    /* салон меньше двух клеток заготовки: случайный сдвиг проб дал бы на стойках зерно */
+    prog('ck', VS_STD, FS_CK, sh + 'SUNV ' + (q ? 'KSH' : low));
     prog('kvis', VS_FULL, FS_KVIS, 'SUNV');
     prog('scr', VS_STD, FS_SCR);
     prog('glass', VS_GLASS, FS_GLASS, 'SUNV');
@@ -7914,12 +7917,14 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       o[1] = groundH(o[0], o[2], GN) + 6;
       S.o[j] = o;
       S.D[j] = [...D];
-      /* выше 26 м над дорогой деревьев нет: дальше к солнцу искать нечего */
-      const zn = min(280, 30 / max(D[1], 0.05)),
-        ry = r * D[1] + 17 * hypot(D[0], D[2]);
+      /* выше 26 м над дорогой деревьев нет: дальше к солнцу искать нечего. Считать надо от ближнего к солнцу края заготовки, а не от середины:
+         иначе у точек со стороны солнца деревья обрежутся, и тень пропадёт прямо перед машиной */
+      const c = hypot(D[0], D[2]),
+        zn = r * c + min(280, 30 / max(D[1], 0.05)),
+        ry = r * D[1] + 17 * c;
       S.z[j] = sunView(S.V, D, o, r, ry, zn, r * 1.6 + 20, w, h);
       M4.mul(S.M[j], UVZ, S.V);
-      S.R = flatRuns(S.V, o, r * 1.5 + zn);
+      S.R = flatRuns(S.V, o, hypot(r, zn));
       S.k = 0;
     }
     if (!S.R) return;
@@ -9117,6 +9122,23 @@ void main(){
     const d = pxDir(px, py);
     return [EYE0[0] + d[0] * t, EYE0[1] + d[1] * t, EYE0[2] + d[2] * t];
   };
+  /* Сетка поперёк салона: f(px, v) — точка детали. Слева она кончается у двери (x = l, м): дальше торчала бы в воздухе за боковым окном */
+  const across = (l, f) => {
+    const E = new Map();
+    return (u, v) => {
+      if (!E.has(v)) {
+        let a = -300,
+          b = 836;
+        for (let i = 0; i < 24; i++) {
+          const c = (a + b) / 2;
+          if (f(c, v)[0] < l) a = c;
+          else b = c;
+        }
+        E.set(v, a);
+      }
+      return f(lerp(E.get(v), 2400, u), v);
+    };
+  };
   const PX = (px, py, z) => pxAt(px, py, (z - EYE0[2]) / pxDir(px, py)[2]),
     PXx = (px, py, x) => pxAt(px, py, (x - EYE0[0]) / pxDir(px, py)[0]);
   /* плоскость лобового стекла: y = .925 + .8(z + .9); o < 0 — внутрь салона */
@@ -9737,7 +9759,9 @@ void main(){
     m.grid(2, 2, (u, v) => [lerp(-0.95, 0.95, u), 1.375, lerp(-0.46, 1.2, v)], { inv: 1 });
     m.grid(1, 1, (u, v) => [lerp(-1.2, 1.2, u), lerp(0.2, 1.5, v), 1.2]);
     m.grid(1, 1, (u, v) => [lerp(-1.2, 1.2, u), 0.3, lerp(-0.9, 1.2, v)]);
-    m.grid(1, 1, (u, v) => [lerp(-1.2, 1.2, u), lerp(0.2, 0.9, v), -0.86]);
+    m.grid(1, 1, (u, v) => [lerp(-0.862, 1.2, u), lerp(0.2, 0.9, v), -0.86]);
+    /* низ правой двери: без него в углу под окном видна земля */
+    m.grid(1, 1, (u, v) => [0.92, lerp(0.2, 0.88, v), lerp(-0.86, 1.2, u)]);
     /* трубы каркаса */
     const V = [PX(219, -90, -0.285), PX(217, 148, -0.335), PX(216, 600, -0.37)];
     m.paint('#c9cbd0', MAT.chrome).tube([V[0], V[1]], t => lerp(0.0193, 0.0208, t), 20);
@@ -9944,27 +9968,32 @@ void main(){
     m.paint('#6c6e79', MAT.dash).grid(
       96,
       8,
-      (u, v) => {
-        const x = lerp(-300, 2400, u),
-          a = PXG(x, LUTS(FE, x), -0.012),
+      across(-0.862, (x, v) => {
+        const a = PXG(x, LUTS(FE, x), -0.012),
           b = PX(x, lut(RE, x), -0.315),
           p = vmix(a, b, v);
         p[1] += 0.01 * sin(PI * v) * (1 - 0.5 * v);
         return p;
-      },
+      }),
       { inv: 1 },
     );
-    m.paint('#3a3b42', MAT.dash).grid(96, 3, (u, v) => {
-      const x = lerp(-300, 2400, u),
-        b = PX(x, lut(RE, x), -0.315),
-        a = (v * PI) / 2;
-      return [b[0], b[1] - 0.012 * (1 - cos(a)), b[2] + 0.01 * sin(a)];
-    });
-    m.paint('#08080a', MAT.plastic).grid(24, 4, (u, v) => {
-      const x = lerp(-300, 2400, u),
-        b = PX(x, lut(RE, x), -0.305);
-      return [b[0], lerp(b[1] - 0.011, 0.42, v), b[2] - 0.035 * smooth(0, 0.2, v) + 0.06 * v];
-    });
+    m.paint('#3a3b42', MAT.dash).grid(
+      96,
+      3,
+      across(-0.862, (x, v) => {
+        const b = PX(x, lut(RE, x), -0.315),
+          a = (v * PI) / 2;
+        return [b[0], b[1] - 0.012 * (1 - cos(a)), b[2] + 0.01 * sin(a)];
+      }),
+    );
+    m.paint('#08080a', MAT.plastic).grid(
+      24,
+      4,
+      across(-0.862, (x, v) => {
+        const b = PX(x, lut(RE, x), -0.305);
+        return [b[0], lerp(b[1] - 0.011, 0.42, v), b[2] - 0.035 * smooth(0, 0.2, v) + 0.06 * v];
+      }),
+    );
     /* карбоновая панель справа */
     pxPoly(
       m.paint('#3e4048', MAT.carbon),
@@ -10208,13 +10237,8 @@ void main(){
           [1672, 530],
           [2400, 556],
         ],
-        f = (u, v) => {
-          const x = lerp(-300, 2400, u),
-            y0 = LUTS(FE, x) + 14,
-            y1 = LUTS(up, x);
-          return pxAt(x, lerp(y0, y1, v), lerp(1.262, 1.3, v) + 0.012 * sin(v * PI));
-        };
-      c.paint('#141519', MAT.plastic).grid(80, 4, f);
+        f = (x, v) => pxAt(x, lerp(LUTS(FE, x) + 14, LUTS(up, x), v), lerp(1.262, 1.3, v) + 0.012 * sin(v * PI));
+      c.paint('#141519', MAT.plastic).grid(80, 4, across(-0.86, f));
       c.paint('#0a0a0c', MAT.rubber);
       for (const [a, b] of [
         [560, 700],
@@ -10223,8 +10247,8 @@ void main(){
       ])
         for (let i = 0; i < 9; i++) {
           const x = lerp(a, b, i / 8),
-            p = f((x + 300) / 2700, 0.55),
-            q = f((x + 312) / 2700, 0.95);
+            p = f(x, 0.55),
+            q = f(x + 12, 0.95);
           c.tube([vadd(p, [0, 0.004, 0]), vadd(q, [0, 0.003, 0])], 0.0016, 5);
         }
       /* видимая с места водителя полоса капота с рисунком ливреи */
