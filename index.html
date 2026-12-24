@@ -14239,8 +14239,12 @@ void main(){vec2 g=GB.xy+v*GB.zw;o=vec4(uK,1.,1.);for(int i=0;i<2;i++){vec2 e=g-
    16. ЭФФЕКТЫ: пыль, комья, брызги, искры, взвесь в лучах, ореолы фар
    ═══════════════════════════════════════════════════════════════════════════ */
   const FXT = { DUST: 0, CLOD: 1, WATER: 2, MIST: 3, SPARK: 4, GRASS: 5, GLARE: 6, STEAM: 7, SMOKE: 8, GLASS: 9, CHIP: 10 };
+  /* снаружи ли точка: за стёклами, в салоне, не бывает ни дождя, ни летящих камешков и листьев */
+  const GL_CAB = `float cab(vec3 P){vec3 c=(uCarI*vec4(P,1.)).xyz;return abs(c.x)<.95&&c.y>.05&&c.y<1.5&&c.z>-1.05&&c.z<2.05&&(c.y-.925)*.78-(c.z+.9)*.625<.05?0.:1.;}
+`;
   const VS_FX =
     GL_LIGHT +
+    GL_CAB +
     `in vec4 aI,aJ,aK;uniform mat4 uVP;uniform vec3 uCr,uCu;out vec2 q;flat out vec4 k;out vec3 L;out float vz;
 void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;k=aK;vec3 P=aI.xyz,V=P-uEye;float s=aI.w,ty=floor(aK.y+.5);
  vec3 E=uSkyA*.8+uGndA*.3+(uSunC.g>0.?uSunC*sunVis(P,vec3(0.))*mix(.45,.28+1.0*pow(max(dot(normalize(V),uSunD),0.),3.),day()):vec3(0.));if(ty!=6.&&ty!=4.)E+=lamp(P,vec3(0))*.42;for(int i=0;i<2;i++){vec3 d=uPP[i].xyz-P;float r2=dot(d,d);E+=uPC[i]*(i==0?smoothstep(-.2,.7,dot(-d*inversesqrt(r2),uPD)):1.)*.45/(r2+.8);}
@@ -14248,7 +14252,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;k=aK;vec3 P=aI.x
  if(ty==3.||ty==2.)E=mix(E,mix(vec3(dot(E,vec3(.34))),E,.6)/(1.+.30*max(E.r,E.g)),uWx.x);L=E;
  if(aJ.w>0.){vec3 v=aJ.xyz*aJ.w;float l=length(v);vec3 sd=normalize(cross(v+vec3(1e-4),V))*s,al=l>1e-4?v/l*s:uCu*s;P+=v*.5*c.y+al*c.y+sd*c.x;}
  else{float a=aK.z*6.283+aK.w*(aK.z-.5)*1.6;vec2 r=mat2(cos(a),sin(a),-sin(a),cos(a))*c;if(ty==6.)r=c;P+=(uCr*r.x+uCu*r.y)*s;}
- gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;/* пыль у самых глаз прозрачна: не тратим на неё закраску */if(ty==3.&&vz<.55)gl_Position=vec4(2.,2.,2.,1.);}`;
+ gl_Position=uVP*vec4(P,1.);vz=gl_Position.w;/* пыль у самых глаз прозрачна: не тратим на неё закраску */if(ty==3.&&vz<.55||ty!=9.&&cab(uEye)<.5&&cab(aI.xyz)<.5)gl_Position=vec4(2.,2.,2.,1.);}`;
   const FS_FX = `in vec2 q;flat in vec4 k;in vec3 L;in float vz;uniform sampler2D uNz;uniform highp sampler2D uDp;uniform vec2 uPx,uNF;out vec4 o;
 void main(){float z=texture(uDp,gl_FragCoord.xy*uPx).r*2.-1.,zs=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x)),ty=floor(k.y+.5),r=length(q);
  if(ty==6.){float f=smoothstep(-.12,.02,zs-vz);float g=exp(-r*r*26.)*1.2+exp(-r*7.)*.35+exp(-abs(q.y)*46.)*exp(-abs(q.x)*3.6)*.22;o=vec4(vec3(1.,.88,.70)*g*k.x*f*smoothstep(1.,.6,r),0.);return;}
@@ -14282,10 +14286,10 @@ vec3 drop(vec3 P,vec3 D){vec3 E=lamp(P,vec3(0.))*.30;for(int i=0;i<2;i++){vec3 d
  E/=1.+.42*max(E.r,E.g);return E+skyR(vec3(D.x,abs(D.y)*.6+.15,D.z),3.)*.52+uSkyA*.13+(uSunC.g>0.?uSunC*(.10+1.3*pow(max(dot(D,uSunD),0.),8.)):vec3(0.));}`;
   const VS_RAIN =
     GL_LIGHT +
+    GL_CAB +
     GL_RAIN +
     `uniform mat4 uVP;uniform vec3 uVel,uFw;out vec2 q;out vec4 c0;out float vz;
 float h1(float n){return fract(sin(n)*43758.5453);}
-float cab(vec3 P){vec3 c=(uCarI*vec4(P,1.)).xyz;return abs(c.x)<.95&&c.y>.05&&c.y<1.5&&c.z>-1.05&&c.z<2.05&&(c.y-.925)*.78-(c.z+.9)*.625<.05?0.:1.;}
 void main(){float id=float(gl_InstanceID),k=fract(id*.61803),ly=k<.07?0.:k<.40?1.:2.;vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=c;
  vec3 B=ly<.5?vec3(4.4,3.6,4.4):ly<1.5?vec3(11.,6.5,11.):vec3(25.,11.,25.),h=vec3(h1(id*1.37+.1),h1(id*2.91+.7),h1(id*4.17+.3)),O=uEye+uFw*B.x*.45;float sp=6.7+2.2*h1(id*5.3+.9);
  vec3 p=mod(h*B+vec3(uRw.x,-uT*sp,uRw.y)-O,B)-B*.5+O,e=abs(p-O)/(B*.5),V=p-uEye,u=(vec3(uRw.z,-sp,uRw.w)-uVel*.55)*uRq.y;float f=smoothstep(1.,.8,max(e.x,max(e.y,e.z))),d=length(V),l=length(u);
