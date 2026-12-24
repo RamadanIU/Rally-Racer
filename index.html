@@ -2424,6 +2424,7 @@ input[type='range'] {
     uN3: 24,
     uCm0: 25,
     uCm1: 26,
+    uCan: 20,
   };
   const PROGS = {};
   const GLHEAD = `#version 300 es
@@ -4539,7 +4540,7 @@ uniform highp sampler2DShadow uSh;uniform sampler2D uCk,uNz,uSky;
 /* uFogN — обратное расстояние, где кончается видимость; uAir: доля сияния солнца в самой дымке, роса, прохлада дымки в тени */
 uniform vec3 uSkyA,uGndA,uFogC,uAm[4],uSunD,uSunC,uWood;uniform float uFogD,uFogN;uniform vec4 uFg,uCs,uWx;uniform vec3 uAir;
 #ifdef SUNSH
-uniform highp sampler2DArrayShadow uSs;uniform mat4 uSM[SUNSH];uniform vec3 uSb;uniform vec2 uSk;
+uniform highp sampler2DArrayShadow uSs;uniform mat4 uSM[SUNSH];uniform vec3 uSb;uniform vec2 uSk;uniform sampler2D uCan;uniform vec4 uCo;
 #ifdef PCSS
 /* те же каскады без сравнения: глубина того, что бросает тень; uSz — глубина каскада, м */
 uniform highp sampler2DArray uSr;uniform vec3 uSz;
@@ -4566,6 +4567,20 @@ vec3 gS;
 /* сколько солнца там, куда карты теней не достают */
 float gSf=.5;
 float day(){return clamp((1.-uFg.w)*1.539,0.,1.);}
+/* тень леса: карта земли (R — сколько света доходит, G — высота земли). Точка над землёй берёт тень кроны, которая падает на её место от солнца */
+float canopy(vec3 P){
+#ifdef SUNSH
+ if(uSunD.y<.08||uSk.y<.5)return 1.;
+ /* на краю карты тень плавно сходит на нет, без линии */
+ vec2 t=(P.xz-uCo.xy)*uCo.z,et=min(t,1.-t);
+ float a=max(P.y-texture(uCan,clamp(t,0.,1.)).g,0.)/uSunD.y;
+ vec2 q=(P.xz-uSunD.xz*a-uCo.xy)*uCo.z,eq=min(q,1.-q);
+ float f=smoothstep(0.,.08,min(min(et.x,et.y),min(eq.x,eq.y)));
+ return mix(1.,texture(uCan,clamp(q,0.,1.)).r,f);
+#else
+ return 1.;
+#endif
+}
 float sunMap(vec3 P,vec3 N){
 #ifdef SUNSH
  if(uSk.y<.5)return .62;
@@ -4592,16 +4607,17 @@ float sunMap(vec3 P,vec3 N){
 #endif
   vec4 s4;s4.x=texture(uSs,vec4(t.xy+u*r,float(c),t.z));s4.y=texture(uSs,vec4(t.xy-u*r*.62,float(c),t.z));s4.z=texture(uSs,vec4(t.xy+w*r*.84,float(c),t.z));s4.w=texture(uSs,vec4(t.xy-w*r*.34,float(c),t.z));s=dot(s4,vec4(.25));}
 #endif
-  return c==SUNSH-1?mix(s,gSf,smoothstep(.75,.96,e)):s;}
- return gSf;
+  return canopy(P)*(c==SUNSH-1?mix(s,gSf,smoothstep(.75,.96,e)):s);}
+ return canopy(P)*gSf;
 #else
  return .55;
 #endif
 }
-/* то же одной пробой, начиная с каскада c: для листвы на просвет и для лучей в воздухе */
+/* то же одной пробой, начиная с каскада c: для листвы на просвет и для лучей в воздухе; лес добавляется картой земли */
 float sunTap(vec3 P,int c){
 #ifdef SUNSH
- if(uSk.y<.5)return .62;for(;c<SUNSH;c++){vec3 q=(uSM[c]*vec4(P,1.)).xyz;if(max(abs(q.x),abs(q.y))<.97&&q.z<1.)return texture(uSs,vec4(q.xy*.5+.5,float(c),q.z*.5+.5));}
+ if(uSk.y<.5)return .62;for(;c<SUNSH;c++){vec3 q=(uSM[c]*vec4(P,1.)).xyz;if(max(abs(q.x),abs(q.y))<.97&&q.z<1.)return texture(uSs,vec4(q.xy*.5+.5,float(c),q.z*.5+.5))*canopy(P);}
+ return gSf*canopy(P);
 #endif
  return gSf;}
 float cloudSh(vec3 P){return 1.-uCs.w*smoothstep(uCs.z-.10,uCs.z+.10,textureLod(uNz,(P.xz+uSunD.xz/max(uSunD.y,.2)*500.)*.00032+uCs.xy,0.).r);}
@@ -7154,6 +7170,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       u3(p, 'uSb', SUNS.k);
       u3(p, 'uSz', SUNS.z);
       u2(p, 'uSk', 1 / SUNS.t.w, RD.sunSh ? (ENV.day > 0.02 ? 1 : 0.7) : 0);
+      u4(p, 'uCo', CAN.o[0], CAN.o[1], 1 / CAN.m, 0);
     }
     if (p.u.uPP) {
       gl.uniform4fv(p.u.uPP, RD.ptP);
@@ -7274,7 +7291,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     return t > 1 && t < 8 && r < 0.3 ? max(k, 0.95) : k;
   }
   /* pl — края обзора, pl2 — края света фар: дерево вне обоих не рисуется. part из parts — какую долю деревьев взять */
-  function fillInstances(cells, eye, near, small, view, lane, pl, pl2, part = 0, parts = 1) {
+  function fillInstances(cells, eye, near, small, view, lane, pl, pl2, part = 0, parts = 1, trees = true) {
     for (const t of TYPES) t.gpu.inst.n = 0;
     IMP.inst.n = 0;
     for (const k in PROPS) PROPS[k].inst.n = 0;
@@ -7288,7 +7305,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
     for (const c of cells) {
       const a = c.tr,
         look = pl && !c.all;
-      for (let k = part * 8, K = parts * 8; k < a.length; k += K) {
+      for (let k = part * 8, K = parts * 8; trees && k < a.length; k += K) {
         const t = a[k + 6],
           T = TYPES[t],
           dx = a[k] - ex,
@@ -7559,9 +7576,6 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.polygonOffset(1.6, 3);
       let p = use(progFinish(PROGS.dveg), RD.LM, RD.light.p);
       drawVeg();
-      bind(UNIT.uT0, IMP.a);
-      p = use(progFinish(PROGS.dimp), RD.LM, RD.light.p);
-      drawImp(p, RD.light.p);
       p = use(progFinish(PROGS.dstdi), RD.LM, RD.light.p);
       drawProps();
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -7781,18 +7795,131 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       b = [q(0) + n, q(1) + n].map(v => clamp(ceil(v), 0, s));
     return [a[0], a[1], b[0] - a[0], b[1] - a[1]];
   }
+  /* в первой карте — машина, во второй — столбики у дороги; лес даёт тень через карту земли (CAN), она дешевле */
   const SCAS = [
-    [{ r: 30, near: 0, small: 0, every: 4, parts: 1 }],
     [
-      { r: 11, near: 16, small: 14, every: 6, parts: 3 },
-      { r: 62, n: 52, near: 0, small: 0, every: 6 },
+      { r: 14, near: 0, small: 0, every: 4, parts: 1 },
+      { r: 30, near: 0, small: 0, every: 4, parts: 1 },
     ],
     [
-      { r: 10, near: 20, small: 18, every: 4, parts: 2 },
-      { r: 34, near: 26, small: 0, every: 2 },
-      { r: 150, n: 120, near: 0, small: 0, every: 9 },
+      { r: 12, near: 0, small: 0, every: 4, parts: 1 },
+      { r: 40, near: 0, small: 0, every: 6, parts: 1 },
+    ],
+    [
+      { r: 12, near: 0, small: 0, every: 2, parts: 1 },
+      { r: 40, near: 0, small: 0, every: 4, parts: 1 },
     ],
   ];
+  /* Тень леса на земле. Деревья по одному в карту не рисуем: каждое дерево — круг кроны, его тень — эллипс, сдвинутый от ствола против солнца на высоту кроны.
+     Карта 192×192 на 200 м вокруг дороги, пересчитывается кусками по кадрам, когда камера ушла на 25 м или солнце на четверть градуса.
+     R — сколько света доходит до земли, G — высота земли: тень кроны над любой точкой падает туда, где её видит солнце. */
+  const CAN = { n: 192, m: 200, mv: 25, g: 25, t: null, o: [0, 0], c: [0, 0], D: [0, 1, 0], ok: false, job: null, out: null, lit: null, hg: null, gn: { s: 0, d: 0, ad: 0, i: 0 } };
+  /* деревья и кусты выше четырёх метров: у травы и папоротника тень крошечная */
+  const SHD = [];
+  function canopyInit() {
+    const N = CAN.n;
+    CAN.t = tex2(N, N, gl.RG16F, { clamp: 1 });
+    CAN.out = new Float32Array(N * N * 2);
+    CAN.lit = new Float32Array(N * N);
+    CAN.hg = new Float32Array(CAN.g * CAN.g);
+    CAN.ok = false;
+    CAN.job = null;
+    for (let i = 0; i < CAN.out.length; i += 2) CAN.out[i] = 1;
+    canopyUp();
+    TYPES.forEach((T, i) => {
+      if (T.gpu && T.gpu.H >= 4) SHD[i] = { r: T.gpu.R, h: T.gpu.H, d: T.name.includes('берёз') ? 0.45 : 0.75 };
+    });
+  }
+  function canopyUp() {
+    const N = CAN.n;
+    gl.activeTexture(gl.TEXTURE15);
+    gl.bindTexture(gl.TEXTURE_2D, CAN.t);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RG, gl.FLOAT, CAN.out);
+  }
+  /* карта считается по клеткам мира: одна клетка — один шаг, между шагами кадр успевает нарисоваться */
+  function* canopyJob(c, D, lane) {
+    const N = CAN.n,
+      m = CAN.m,
+      s = m / N,
+      G = CAN.g,
+      g = m / (G - 1),
+      ox = c[0] - m / 2,
+      oz = c[2] - m / 2,
+      ext = m / 2 + 40,
+      lit = CAN.lit,
+      H = CAN.hg,
+      out = CAN.out,
+      ll = hypot(D[0], D[2]) || 1,
+      ux = -D[0] / ll,
+      uz = -D[2] / ll;
+    lit.fill(1);
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) H[j * G + i] = groundH(ox + i * g, oz + j * g, CAN.gn);
+    yield;
+    for (const cell of WORLD.cells) {
+      if (abs(cell.x - c[0]) > ext || abs(cell.z - c[2]) > ext) continue;
+      const a = cell.tr;
+      for (let k = 0; k < a.length; k += 8) {
+        const t = a[k + 6],
+          T = SHD[t];
+        if (!T) continue;
+        let dn = T.d * (0.7 + 0.3 * (a[k + 7] % 1));
+        if (lane) {
+          const f = laneK(a[k], a[k + 2], t, a[k + 7] % 1);
+          if (f < 0.1) continue;
+          dn *= f;
+        }
+        const sc = a[k + 3],
+          R = T.r * sc,
+          hc = T.h * sc * 0.62,
+          au = R / max(D[1], 0.2),
+          ap = R,
+          gx = a[k] - (D[0] / D[1]) * hc,
+          gz = a[k + 2] - (D[2] / D[1]) * hc,
+          i0 = max(0, floor((gx - au - ox) / s)),
+          i1 = min(N - 1, floor((gx + au - ox) / s)),
+          j0 = max(0, floor((gz - au - oz) / s)),
+          j1 = min(N - 1, floor((gz + au - oz) / s));
+        for (let j = j0; j <= j1; j++) {
+          const dz = oz + (j + 0.5) * s - gz;
+          for (let i = i0; i <= i1; i++) {
+            const dx = ox + (i + 0.5) * s - gx,
+              pu = dx * ux + dz * uz,
+              pp = dz * ux - dx * uz,
+              e = (pu / au) ** 2 + (pp / ap) ** 2;
+            if (e < 1) lit[j * N + i] *= 1 - dn * (1 - e * e);
+          }
+        }
+      }
+      yield;
+    }
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const q = j * N + i,
+          fx = ((i + 0.5) * s) / g,
+          fy = ((j + 0.5) * s) / g,
+          x0 = min(G - 2, floor(fx)),
+          y0 = min(G - 2, floor(fy)),
+          tx = fx - x0,
+          ty = fy - y0,
+          h0 = H[y0 * G + x0] * (1 - tx) + H[y0 * G + x0 + 1] * tx,
+          h1 = H[(y0 + 1) * G + x0] * (1 - tx) + H[(y0 + 1) * G + x0 + 1] * tx;
+        out[2 * q] = lit[q];
+        out[2 * q + 1] = h0 * (1 - ty) + h1 * ty;
+      }
+    canopyUp();
+    CAN.o = [ox, oz];
+    CAN.c = [c[0], c[2]];
+    CAN.D = D;
+    CAN.ok = true;
+  }
+  /* пересчёт идёт по кусочку за кадр; пока он не кончился, карта остаётся прежней */
+  function canopyRun(c, D, lane, ms) {
+    if (D[1] < 0.08) return;
+    if (!CAN.job && (!CAN.ok || hypot(c[0] - CAN.c[0], c[2] - CAN.c[2]) > CAN.mv || vdot(CAN.D, D) < 0.99999))
+      CAN.job = canopyJob(c, [...D], lane);
+    const t = performance.now();
+    while (CAN.job && performance.now() - t < ms) if (CAN.job.next().done) CAN.job = null;
+  }
   function initSun(q) {
     const S = SUNS,
       s = QS[q].ss,
@@ -7836,6 +7963,7 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
       gl.readBuffer(gl.NONE);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }
+    canopyInit();
   }
   const SVIS = [];
   function sunPass(Q, C) {
@@ -7876,23 +8004,17 @@ void main(){vec2 e=v-.5;float r2=dot(e*vec2(uAsp,1.),e*vec2(uAsp,1.));vec2 ca=e*
         m[15] = 1;
         return zn + zf;
       },
+      /* в карты теней — только машина и столбики; деревья дают тень через карту земли */
       forest = (m, r, o, i, part, parts) => {
-        const c = SCAS[RD.q][i],
-          view = r * 1.5 + zn,
+        const view = r * 1.5 + zn,
           pl = cull(m, o, view, SVIS);
-        fillInstances(SVIS, o, c.near, c.small, view + 40, ENV.gap > 0, pl, null, part, parts);
-        if (c.near) {
-          use(progFinish(PROGS.dveg), m, o);
-          drawVeg();
-        }
-        bind(UNIT.uT0, IMP.a);
-        drawImp(use(progFinish(PROGS.dimp), m, o), vadd(o, vmul(D, 1e4)));
-        if (i < 2) {
-          use(progFinish(PROGS.dstdi), m, o);
-          drawProps();
-        }
+        fillInstances(SVIS, o, 0, 0, view + 40, false, pl, null, part, parts, false);
+        use(progFinish(PROGS.dstdi), m, o);
+        drawProps();
       };
     laneSet();
+    canopyRun(mid(80), D, ENV.gap > 0, 2);
+    bind(UNIT.uCan, CAN.t);
     bind(UNIT.uSs, null, gl.TEXTURE_2D_ARRAY);
     bind(UNIT.uSr, null, gl.TEXTURE_2D_ARRAY);
     gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -8630,7 +8752,7 @@ float gx(float c,float a){float q=(.5+.5*c)*(a-1.)+1.;return a/(q*q);}
 /* тень деревьев на земле в отражении: одной пробы хватает */
 float sun1(vec3 P){
 #if defined(SUNSH)&&!defined(LOWQ)
- if(uSk.y<.5)return .5;vec3 q=(uSM[1]*vec4(P+uSunD*.3,1.)).xyz*.5+.5;return max(abs(q.x-.5),abs(q.y-.5))>.49||q.z>1.?.5:texture(uSs,vec4(q.xy,1.,q.z));
+ if(uSk.y<.5)return .5;return canopy(P+uSunD*.3);
 #else
  return .5;
 #endif
