@@ -202,14 +202,12 @@ claude-share {
   stroke-linecap: round;
 }
 
-/* меню и пауза: слева заголовок и кнопки, снизу полоса условий, остальное — вид игры */
+/* меню и пауза: слева заголовок и кнопки, остальное — вид игры */
 #ui[data-state='menu'] #menu,
 #ui[data-state='pause'] #pause {
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
-  background:
-    linear-gradient(0deg, #070a0eeb, #070a0ea6 104px, #070a0e00 250px),
-    linear-gradient(90deg, #070a0ee6, #070a0e99 34%, #070a0e00 62%);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: linear-gradient(90deg, #070a0ee6, #070a0e99 34%, #070a0e00 62%);
 }
 .poster {
   align-self: center;
@@ -232,81 +230,10 @@ claude-share {
   gap: clamp(8px, 2.2vh, 18px);
   justify-items: start;
 }
-/* условия заезда: время суток, ход времени, погода */
-.cond {
-  --cw: clamp(56px, 4.6vw, 74px);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px clamp(12px, 1.9vw, 34px);
-}
-.cond fieldset {
-  display: block;
-  flex: var(--n) 1 calc(var(--n) * var(--cw));
-}
-.dock {
-  padding: 0 calc(var(--sr) + clamp(12px, 4.5vw, 64px)) calc(var(--sb) + clamp(9px, 2.4vh, 26px)) calc(var(--sl) + clamp(12px, 4.5vw, 64px));
-}
-.dock fieldset {
-  max-width: calc(var(--n) * 96px);
-}
-.dock legend {
-  text-shadow: 0 1px 4px #000;
-}
-.cond legend b {
-  color: var(--paper);
-  font-variant-numeric: tabular-nums;
-}
-.seg {
-  display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-  gap: 2px;
-  padding: 3px;
-  border-radius: 7px;
-  background: #0a0d12b8;
-  box-shadow: 0 0 0 1px #f1efe833;
-}
-.seg button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 4px;
-  min-height: 64px;
-  padding: 5px 0;
-  border: 0;
-  font-size: clamp(12.5px, 1.05vw, 16px);
-  line-height: 1.05;
-  white-space: nowrap;
-}
-.dock [data-set='wx'] .seg {
-  display: flex;
-}
-.dock [data-set='wx'] button {
-  flex: 1 1 auto;
-  padding: 5px 3px;
-}
-.seg button:hover {
-  background: #f1efe821;
-}
-.seg button.sel {
-  --sun: #c26a08;
-  --rain: #2b6796;
-  background: var(--paper);
-}
-.seg button:focus-visible {
-  outline-offset: 1px;
-}
-.seg svg {
-  width: 31px;
-  height: 31px;
-}
-.seg em {
-  display: none;
-  font-style: normal;
-}
 /* путь солнца за сутки: высота над горизонтом в каждый час и где оно сейчас */
 .arc {
   position: relative;
+  width: 100%;
   height: 38px;
   margin: 0 3px 4px;
   display: none;
@@ -331,8 +258,8 @@ claude-share {
     0 0 0 2px #0a0d12a6,
     0 0 14px 3px var(--c, var(--sun));
 }
-@media (min-width: 1150px) and (min-height: 600px) {
-  #menu .arc {
+@media (min-height: 600px) {
+  .arc {
     display: block;
   }
 }
@@ -340,7 +267,7 @@ claude-share {
   font-size: 19px;
   color: var(--sand);
 }
-.how i {
+#howto i {
   font-style: normal;
 }
 @media (min-aspect-ratio: 1/1) {
@@ -352,15 +279,6 @@ claude-share {
   font-size: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-.how {
-  font-size: 15px;
-  font-weight: 500;
-  max-width: 44ch;
-  text-shadow:
-    0 1px 2px #000,
-    0 0 7px #000,
-    0 0 16px #000c;
 }
 #mmap {
   position: absolute;
@@ -988,13 +906,6 @@ claude-share {
   color: var(--ink);
   border-radius: 3px;
 }
-#opts {
-  justify-items: stretch !important;
-  text-align: left !important;
-}
-#opts > * {
-  width: min(560px, 88vw);
-}
 fieldset {
   border: 0;
   margin: 0;
@@ -1013,50 +924,58 @@ fieldset button {
   flex: 1 1 auto;
   min-height: 44px;
   padding: 0 13px;
-  border: 2px solid #f1efe840;
+  border: 0;
   border-radius: 5px;
-  background: none;
+  background: #f1efe817;
+}
+fieldset button:hover:not(:disabled, .sel) {
+  background: #f1efe82b;
 }
 fieldset button.sel {
+  --sun: #c26a08;
+  --rain: #2b6796;
   background: var(--paper);
   color: var(--ink);
-  border-color: var(--paper);
 }
-fieldset button:disabled {
-  opacity: 0.4;
+legend b {
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.seg {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.seg button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 62px;
+  padding: 5px 2px;
+  font-size: 14px;
+  line-height: 1.05;
+}
+.seg svg {
+  width: 28px;
+  height: 28px;
+}
+/* узкая панель: значки в два ряда, ход времени остаётся в один */
+@container (max-width: 500px) {
+  [data-set='tod'] .seg {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-set='wx'] .seg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 #opts label {
   display: grid;
   gap: 4px;
 }
-#opts .cond {
-  display: grid;
-  gap: 14px;
-}
-#opts .seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-#opts .seg button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 46px;
-  padding: 0 11px;
-  border: 2px solid #f1efe840;
-  font-size: inherit;
-}
-#opts .seg button.sel {
-  border-color: var(--paper);
-}
-#opts .seg svg {
-  width: 23px;
-  height: 23px;
+fieldset button:disabled {
+  opacity: 0.4;
 }
 input[type='range'] {
   width: 100%;
@@ -1089,9 +1008,82 @@ input[type='range'] {
   border-radius: 50%;
   background: var(--paper);
 }
-#opts .plate {
-  width: auto;
-  justify-self: start;
+/* настройки: панель слева с вкладками, справа остаётся вид игры — погода меняется на глазах */
+#ui.opts #opts {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+#ui #opts {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(calc(600px + var(--sl)), 100%);
+  padding: 0;
+  gap: 0;
+  place-content: stretch;
+  justify-items: stretch;
+  text-align: left;
+  background: #0b0e13f2;
+  box-shadow: 0 0 0 100vmax #070a0e40, 8px 0 30px #0008;
+  z-index: 5;
+}
+.ohead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: calc(var(--st) + 12px) 16px 10px calc(var(--sl) + 16px);
+  border-bottom: 1px solid #f1efe824;
+}
+.ohead h2 {
+  font-size: 28px;
+}
+.done {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 800;
+}
+#tabs {
+  order: 1;
+  width: 100%;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+#tabs button {
+  flex: 1 1 auto;
+  padding: 0 4px;
+  background: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 5px 5px 0 0;
+  color: #f1efe8b8;
+}
+#tabs button.sel {
+  background: #f1efe81a;
+  border-bottom-color: var(--red);
+  color: var(--paper);
+}
+.obody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px calc(var(--sb) + 18px) calc(var(--sl) + 16px);
+  container-type: inline-size;
+}
+.page {
+  display: none;
+  gap: 16px;
+  align-content: start;
+}
+.page.on,
+.cond {
+  display: grid;
+}
+.cond {
+  gap: 16px;
 }
 /* правка расположения кнопок: сами кнопки видны как в заезде, поверх них рамки и панель */
 #ui.lay > :not(#hud):not(#pads):not(#lay):not(#toast):not(#lsafe):not(#rot) {
@@ -1304,9 +1296,20 @@ input[type='range'] {
   #ui[data-state='pause'] #pause {
     background: linear-gradient(0deg, #070a0ef2, #070a0ec7 44%, #070a0e00 72%);
   }
+  /* вертикально панель настроек встаёт снизу */
+  #ui #opts {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: 72%;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -8px 30px #0008;
+  }
+  .ohead {
+    padding-top: 12px;
+  }
   .poster {
     align-self: end;
-    margin-bottom: 14px;
+    margin-bottom: calc(var(--sb) + 26px);
   }
   .poster .logo {
     width: min(430px, 56vw, 26vh);
@@ -1367,81 +1370,6 @@ input[type='range'] {
     transform: none;
   }
 }
-/* на телефоне ход времени — одна кнопка: каждое касание ставит следующий */
-@media (max-height: 480px), (max-aspect-ratio: 1/1) {
-  .dock {
-    --cw: 44px;
-    gap: 7px;
-    padding-left: calc(var(--sl) + 12px);
-    padding-right: calc(var(--sr) + 12px);
-  }
-  .dock fieldset {
-    max-width: none;
-  }
-  .dock legend {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .dock [data-set='flow'] {
-    --n: 1 !important;
-  }
-  .dock [data-set='flow'] button:not(.sel) {
-    display: none;
-  }
-  .dock [data-set='flow'] button.sel {
-    --sun: #f2b84b;
-    background: none;
-    color: inherit;
-    gap: 1px;
-  }
-  .dock [data-set='flow'] .seg svg {
-    width: 17px;
-    height: 17px;
-  }
-  .dock [data-set='flow'] em {
-    display: block;
-  }
-  .dock [data-set='flow'] span {
-    text-align: center;
-    text-transform: lowercase;
-  }
-  .dock [data-set='flow'] em::first-letter {
-    text-transform: uppercase;
-  }
-  .dock .seg {
-    display: flex;
-    gap: 0;
-    padding: 2px;
-  }
-  .dock .seg button {
-    flex: 1 1 auto;
-    min-width: min(44px, 11.8vw);
-    height: 53px;
-    min-height: 0;
-    padding: 2px;
-    gap: 2px;
-    font-size: clamp(11.5px, 1.52vw, 14px);
-  }
-  .dock .seg svg {
-    width: 25px;
-    height: 25px;
-  }
-}
-@media (max-aspect-ratio: 1/1) {
-  .dock [data-set='wx'] {
-    flex-basis: 100%;
-  }
-  .dock .seg button {
-    font-size: clamp(10.5px, 3vw, 16px);
-  }
-  .how i {
-    display: none;
-  }
-}
 @media (max-height: 480px) {
   .logo {
     width: min(430px, 74vw, 70vh);
@@ -1470,57 +1398,20 @@ input[type='range'] {
   .plate {
     min-height: 54px;
   }
-  .how {
-    font-size: 14px;
-    line-height: 1.3;
-    max-width: min(470px, 52vw);
+  .ohead {
+    flex-wrap: nowrap;
+    padding-top: calc(var(--st) + 6px);
+    padding-bottom: 6px;
+  }
+  .ohead h2 {
+    display: none;
+  }
+  #tabs {
+    order: 0;
+    width: auto;
+    flex: 1;
   }
   #dlog li:nth-last-child(n + 4) {
-    display: none;
-  }
-}
-/* короткий телефон в альбоме: погода отдельным рядом, иначе подписи не помещаются */
-@media (max-height: 480px) and (max-width: 740px) and (min-aspect-ratio: 1/1) {
-  .dock {
-    gap: 5px;
-    padding-bottom: calc(var(--sb) + 6px);
-  }
-  .dock [data-set='wx'] {
-    flex-basis: 100%;
-  }
-  .dock .seg button {
-    height: 46px;
-    font-size: 12.5px;
-    gap: 1px;
-  }
-  .dock .seg svg {
-    width: 23px;
-    height: 23px;
-  }
-  .dock [data-set='flow'] .seg svg {
-    width: 14px;
-    height: 14px;
-  }
-  .poster .logo {
-    width: 46vh;
-  }
-  .poster .plate {
-    min-height: 50px;
-    padding: 0 104px 0 17px;
-    font-size: 24px;
-  }
-  .poster .plate::after {
-    width: 80px;
-  }
-  .poster .line {
-    padding: 0 12px;
-  }
-  .how i {
-    display: none;
-  }
-}
-@media (max-height: 330px) {
-  .how {
     display: none;
   }
 }
@@ -1584,9 +1475,7 @@ input[type='range'] {
       <h1><svg class="logo" role="img" aria-label="Тёмный бор"><use href="#logo"/></svg></h1>
       <div><p class="sub" id="sub"></p><p class="facts" id="facts"></p></div>
       <div class="acts"><button id="go" class="plate"><span>Старт</span></button><div class="row"><button id="demo" class="line">Показать трассу</button><button data-open="opts" class="line">Настройки</button><claude-share></claude-share></div></div>
-      <p id="howto" class="how"></p>
     </div>
-    <div class="cond dock"></div>
     <svg id="mmap" aria-hidden="true"></svg>
   </section>
 
@@ -1616,28 +1505,41 @@ input[type='range'] {
       <p class="sub" id="psub"></p>
       <div class="acts"><button class="plate" data-act="resume"><span>Продолжить</span></button><div class="row"><button class="line" data-act="restart">Начать заново</button><button class="line" data-open="opts">Настройки</button><button class="line" data-act="menu">В меню</button></div></div>
     </div>
-    <div class="cond dock"></div>
   </section>
 
   <section id="fin" class="sheet wide scroll"><div class="res"><h2 id="ftitle">Финиш</h2><p id="ftime"></p><p id="fsub"></p><p id="fcond"></p><div class="row"><button class="plate" data-act="restart"><span>Ещё раз</span></button><button class="line" data-act="menu">В меню</button></div></div><ol id="ftable"></ol></section>
 
-  <section id="opts" class="sheet wide scroll">
-    <h2>Настройки</h2>
-    <fieldset data-set="steer"><legend>Руль</legend><button data-v="tilt">Наклон телефона</button><button data-v="touch">Палец на экране</button></fieldset>
-    <fieldset><legend>Кнопки на экране</legend><button id="olay">Расположение кнопок</button></fieldset>
-    <div class="tiltbox"><p id="tstate"></p><div class="gaugebar"><i id="tlive"></i></div><button id="calib" class="line">Запомнить «ровно»</button><fieldset data-set="inv"><legend>Направление наклона</legend><button data-v="0">Обычное</button><button data-v="1">Обратное</button></fieldset></div>
-    <label>Чувствительность руля <input id="o-sens" type="range" min=".6" max="1.8" step=".05" data-num="sens"></label>
-    <fieldset data-set="gas"><legend>Газ и тормоз</legend><button data-v="slide">Ход пальца</button><button data-v="force" id="oforce">Сила нажатия</button></fieldset>
-    <p class="hint" id="fhint"></p>
-    <div class="cond"></div>
-    <fieldset data-set="assist"><legend>Помощь в управлении</legend><button data-v="2">Полная</button><button data-v="1">Лёгкая</button><button data-v="0">Без помощи</button></fieldset>
-    <fieldset data-set="dmg"><legend>Повреждения</legend><button data-v="2">Полные</button><button data-v="1">Только кузов</button><button data-v="0">Выключены</button></fieldset>
-    <fieldset data-set="q"><legend>Графика</legend><button data-v="-1">Авто</button><button data-v="0">Низкая</button><button data-v="1">Средняя</button><button data-v="2">Высокая</button></fieldset>
-    <fieldset data-set="mb"><legend>Размытие в движении</legend><button data-v="0">Нет</button><button data-v="1">Слабое</button><button data-v="2">Сильное</button></fieldset>
-    <fieldset data-set="fps"><legend>Счётчик кадров</legend><button data-v="0">Скрыт</button><button data-v="1">На экране</button></fieldset>
-    <label>Громкость <input id="o-vol" type="range" min="0" max="1" step=".05" data-num="vol"></label>
-    <fieldset data-set="voice"><legend>Голос штурмана</legend><button data-v="1">Включён</button><button data-v="0">Выключен</button></fieldset>
-    <button class="plate" data-act="close"><span>Готово</span></button>
+  <section id="opts" class="sheet" aria-label="Настройки">
+    <div class="ohead">
+      <h2>Настройки</h2>
+      <fieldset id="tabs" aria-label="Разделы настроек"><button data-tab="ride" class="sel" aria-pressed="true">Заезд</button><button data-tab="ctl" aria-pressed="false">Управление</button><button data-tab="gfx" aria-pressed="false">Графика</button><button data-tab="snd" aria-pressed="false">Звук</button></fieldset>
+      <button class="done" data-act="close">Готово</button>
+    </div>
+    <div class="obody">
+      <div class="page on" data-page="ride">
+        <div class="cond"></div>
+        <fieldset data-set="dmg"><legend>Повреждения</legend><button data-v="2">Полные</button><button data-v="1">Только кузов</button><button data-v="0">Выключены</button></fieldset>
+        <fieldset data-set="assist"><legend>Помощь в управлении</legend><button data-v="2">Полная</button><button data-v="1">Лёгкая</button><button data-v="0">Без помощи</button></fieldset>
+      </div>
+      <div class="page" data-page="ctl">
+        <fieldset data-set="steer"><legend>Руль</legend><button data-v="tilt">Наклон телефона</button><button data-v="touch">Палец на экране</button></fieldset>
+        <div class="tiltbox"><p id="tstate"></p><div class="gaugebar"><i id="tlive"></i></div><button id="calib" class="line">Запомнить «ровно»</button><fieldset data-set="inv"><legend>Направление наклона</legend><button data-v="0">Обычное</button><button data-v="1">Обратное</button></fieldset></div>
+        <label>Чувствительность руля <input id="o-sens" type="range" min=".6" max="1.8" step=".05" data-num="sens"></label>
+        <fieldset data-set="gas"><legend>Газ и тормоз</legend><button data-v="slide">Ход пальца</button><button data-v="force" id="oforce">Сила нажатия</button></fieldset>
+        <p class="hint" id="fhint"></p>
+        <fieldset><legend>Кнопки на экране</legend><button id="olay">Расположение кнопок</button></fieldset>
+        <p id="howto" class="hint"></p>
+      </div>
+      <div class="page" data-page="gfx">
+        <fieldset data-set="q"><legend>Графика</legend><button data-v="-1">Авто</button><button data-v="0">Низкая</button><button data-v="1">Средняя</button><button data-v="2">Высокая</button></fieldset>
+        <fieldset data-set="mb"><legend>Размытие в движении</legend><button data-v="0">Нет</button><button data-v="1">Слабое</button><button data-v="2">Сильное</button></fieldset>
+        <fieldset data-set="fps"><legend>Счётчик кадров</legend><button data-v="0">Скрыт</button><button data-v="1">На экране</button></fieldset>
+      </div>
+      <div class="page" data-page="snd">
+        <label>Громкость <input id="o-vol" type="range" min="0" max="1" step=".05" data-num="vol"></label>
+        <fieldset data-set="voice"><legend>Голос штурмана</legend><button data-v="1">Включён</button><button data-v="0">Выключен</button></fieldset>
+      </div>
+    </div>
   </section>
 
   <section id="lay" aria-label="Расположение кнопок">
@@ -20671,12 +20573,12 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
           'tod',
           'Время суток <b></b>',
           Object.keys(TOD).map(k => [k, 't-' + k, TOD[k][1]]),
-          e.closest('#menu') ? arc : '',
+          arc,
         ) +
         set(
           'flow',
           'Ход времени',
-          FLOWN.map((n, i) => [i, 'f-' + i, '<em>Время </em>' + n]),
+          FLOWN.map((n, i) => [i, 'f-' + i, n]),
         ) +
         set(
           'wx',
@@ -20701,14 +20603,14 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     if ($('hclk').textContent !== t) $('hclk').textContent = t;
     if ($('hwx').getAttribute('href') !== w) $('hwx').setAttribute('href', w);
   }
-  /* часы, нынешняя погода и солнце на полосе: пока открыто меню или пауза */
+  /* часы, нынешняя погода и солнце на полосе — в настройках; строка под заголовком — на паузе */
   function condShow() {
     const E = ENV,
-      menu = GAME.state === 'menu',
+      open = UI.classList.contains('opts'),
       w = wxNow(),
-      key = [GAME.state, clock(E.h), w, SET.wx, E.wet > 0.35].join();
-    if (menu) {
-      const m = document.querySelector('#menu .arc i').style,
+      key = [GAME.state, open, clock(E.h), w, SET.wx, E.wet > 0.35].join();
+    if (open) {
+      const m = document.querySelector('#opts .arc i').style,
         [x, y] = ARC(E.h);
       m.left = (x * 100).toFixed(2) + '%';
       m.top = (y * 100).toFixed(1) + '%';
@@ -20716,10 +20618,12 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     }
     if (key === COND.key) return;
     COND.key = key;
-    const [a, , b] = document.querySelectorAll(`#${GAME.state} .cond legend`);
-    a.lastElementChild.textContent = clock(E.h);
-    b.lastElementChild.textContent = SET.wx === 'mix' ? 'сейчас ' + SKIES[w][0].toLowerCase() : '';
-    if (!menu) $('psub').textContent = `${clock(E.h)}, ${SKIES[w][0].toLowerCase()}, дорога ${E.wet > 0.35 ? 'мокрая' : 'сухая'}`;
+    if (open) {
+      const [a, , b] = document.querySelectorAll('#opts .cond legend');
+      a.lastElementChild.textContent = clock(E.h);
+      b.lastElementChild.textContent = SET.wx === 'mix' ? 'сейчас ' + SKIES[w][0].toLowerCase() : '';
+    }
+    if (GAME.state === 'pause') $('psub').textContent = `${clock(E.h)}, ${SKIES[w][0].toLowerCase()}, дорога ${E.wet > 0.35 ? 'мокрая' : 'сухая'}`;
   }
   let toastT = 0;
   const toast = (t, ms = 4200) => {
@@ -21029,7 +20933,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
     const f = b.closest('fieldset');
     if (f && f !== row) b = f.querySelector('.sel') || b;
     b.focus();
-    if (f && f === row && f.dataset.set && dx) b.click();
+    if (f && f === row && (f.dataset.set || f.id === 'tabs') && dx) b.click();
     return true;
   }
   /* A нажимает, B — назад, Start в меню начинает заезд */
@@ -21903,6 +21807,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
   function openOpts() {
     UI.classList.add('opts');
     syncOpts();
+    condShow();
   }
   function closeOpts() {
     UI.classList.remove('opts');
@@ -21978,6 +21883,16 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
       }
     };
     for (const b of document.querySelectorAll('[data-open]')) b.onclick = openOpts;
+    $('tabs').onclick = e => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      for (const b of $('tabs').querySelectorAll('button')) {
+        b.classList.toggle('sel', b === t);
+        b.setAttribute('aria-pressed', b === t);
+      }
+      for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.dataset.page === t.dataset.tab);
+      document.querySelector('.obody').scrollTop = 0;
+    };
     bindLay();
     const A = {
       resume: () => {
@@ -22001,13 +21916,7 @@ void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float t=(uT-aI.w)/.1
         const b = e.target.closest('button');
         if (!b || b.disabled) return;
         const k = f.dataset.set;
-        let v = b.dataset.v;
-        /* на телефоне видна только нынешняя скорость времени: касание ставит следующую */
-        if (k === 'flow' && [...b.parentNode.children].every(x => x === b || !x.offsetParent)) {
-          v = (+v + 1) % FLOWS.length;
-          f.querySelector(`[data-v="${v}"]`).classList.add('sel');
-          f.querySelector(`[data-v="${v}"]`).focus({ preventScroll: true });
-        }
+        const v = b.dataset.v;
         SET[k] = isNaN(v) ? v : +v;
         saveSet();
         if (k in COND.set) condApply(k);
